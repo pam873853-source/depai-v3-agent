@@ -82,7 +82,7 @@ export async function render(root, { params }) {
       const ok = (v) => badge(v ? 'OK' : 'Error', v ? 'ok' : 'err');
       b.append(h('div', { class: 'card pad' }, row('PostgreSQL', st.database.isNeon ? 'Neon PostgreSQL' : 'PostgreSQL (bukan Neon)', ok(st.database.ok)), row('Latensi', '', h('span', {}, `${st.database.latencyMs ?? '-'} ms`)), row('Ukuran database', '', h('span', {}, st.database.db_size || '-')),
         row('Execution service', `${st.executor.url || ''} · sandbox: ${st.executor.sandbox || '-'}`, ok(st.executor.ok)), row('OpenCode', st.opencode.url || '-', badge(st.opencode.available ? 'online' : 'offline', st.opencode.available ? 'ok' : 'err')),
-        row('Email (SMTP)', 'Dipakai untuk reset password.', badge(st.mail.configured ? 'configured' : 'belum dikonfigurasi', st.mail.configured ? 'ok' : 'warn')), row('Groq system key', 'Fallback jika user belum menambahkan key.', badge(st.groqSystemKey ? 'ada' : 'tidak ada'))));
+        row('Email (Resend)', 'Dipakai untuk reset password. Set RESEND_API_KEY dan MAIL_FROM di server.', badge(st.mail.configured ? 'configured' : 'belum dikonfigurasi', st.mail.configured ? 'ok' : 'warn')), row('Groq system key', 'Fallback jika user belum menambahkan key.', badge(st.groqSystemKey ? 'ada' : 'tidak ada'))));
     },
     async API(b) {
       b.append(h('div', { class: 'card pad' }, row('API keys & logs', 'Kelola Groq API key, provider, request logs, error logs, rate limit.', h('a', { class: 'btn btn-sm', href: '#/api' }, icon('key-round'), 'Buka API Management'))));

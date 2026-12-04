@@ -56,7 +56,7 @@ npm test                      # test integrasi (butuh database)
 npm run check                 # cek sintaks
 ```
 
-Daftar akun di `/register`. Pengguna pertama otomatis `admin`. Tanpa SMTP, email reset password dicetak ke log server.
+Daftar akun di `/register`. Pengguna pertama otomatis `admin`. Tanpa `RESEND_API_KEY`, email reset password dicetak ke log server.
 
 ## Konfigurasi eksternal
 
@@ -66,7 +66,7 @@ Daftar akun di `/register`. Pengguna pertama otomatis `admin`. Tanpa SMTP, email
 | Neon | `DATABASE_URL` Neon (`sslmode=require`), lalu `npm run db:migrate` |
 | GitHub | Buat OAuth App, callback `https://<domain>/api/github/callback`, isi `GITHUB_CLIENT_ID/SECRET/CALLBACK_URL` |
 | OpenCode | Jalankan `opencode serve --port 4096` di mesin yang sama dengan executor, set `OPENCODE_URL`, `OPENCODE_WORKSPACES` (path workspace yang dilihat OpenCode) dan `OPENCODE_PASSWORD` bila server memakai basic auth. Jika tidak tersedia, agent otomatis memakai Groq. |
-| Email | `SMTP_URL` (mis. `smtps://user:pass@smtp.host:465`) |
+| Email (Resend) | `RESEND_API_KEY` dari resend.com/api-keys dan `MAIL_FROM` dengan domain yang sudah diverifikasi di Resend (`onboarding@resend.dev` hanya untuk uji coba ke email akun Resend sendiri) |
 
 ## Deploy
 
@@ -80,7 +80,7 @@ Vercel tidak bisa menjalankan terminal persisten, jadi Execution Service dideplo
    ```
    Pakai `--memory` di container sebagai batas memori utama; executor juga membatasi heap Node lewat `NODE_OPTIONS` dan CPU time per proses.
 2. Neon: buat database, jalankan `DATABASE_URL=... npm run db:migrate`.
-3. Vercel: import repo GitHub, set env `DATABASE_URL`, `DATABASE_SSL=true`, `ENCRYPTION_KEY`, `APP_URL`, `EXECUTOR_URL=https://<executor>`, `EXECUTOR_TOKEN`, GitHub OAuth, `OPENCODE_URL` (opsional), `SMTP_URL` (opsional). `vercel.json` sudah mengarahkan semua route ke `api/index.js`.
+3. Vercel: import repo GitHub, set env `DATABASE_URL`, `DATABASE_SSL=true`, `ENCRYPTION_KEY`, `APP_URL`, `EXECUTOR_URL=https://<executor>`, `EXECUTOR_TOKEN`, GitHub OAuth, `OPENCODE_URL` (opsional), `RESEND_API_KEY` + `MAIL_FROM` (opsional). `vercel.json` sudah mengarahkan semua route ke `api/index.js`.
 
 ## Tampilan
 
@@ -97,7 +97,7 @@ Vercel tidak bisa menjalankan terminal persisten, jadi Execution Service dideplo
 ## Batasan yang jujur
 
 - ORM: memakai `pg` dengan query parameterized + migrasi `schema.sql`, bukan Drizzle/Prisma.
-- Groq, GitHub OAuth, Neon dan SMTP belum diuji dengan kredensial asli di lingkungan pengembangan ini. Agent loop diuji end-to-end memakai test double berformat API Groq (`GROQ_BASE_URL`, hanya di test).
+- Groq, GitHub OAuth, Neon dan Resend belum diuji dengan kredensial asli di lingkungan pengembangan ini. Agent loop diuji end-to-end memakai test double berformat API Groq (`GROQ_BASE_URL`, hanya di test).
 - OpenCode diuji terhadap `opencode serve` asli (health, providers, session, event stream); menjalankan prompt OpenCode butuh provider/model yang dikonfigurasi di OpenCode.
 - Terminal sengaja menolak pipe, redirect, dan substitusi shell.
 - Template Python (FastAPI) dan PHP tidak diuji otomatis (fastapi/php tidak terpasang di sandbox pengembangan); template Node diuji.

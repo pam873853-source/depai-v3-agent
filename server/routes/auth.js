@@ -81,7 +81,8 @@ r.post('/forgot-password', authLimiter, ah(async (req, res) => {
     const token = randomToken(32);
     await db.query(`UPDATE users SET reset_token_hash=$2, reset_token_expires=now() + interval '1 hour' WHERE id=$1`, [user.id, sha256(token)]);
     const link = `${config.appUrl}/reset-password?token=${token}`;
-    await sendMail({ to: user.email, subject: 'Reset password DEPAI', text: `Halo ${user.name},\n\nBuka tautan berikut untuk mereset password (berlaku 1 jam):\n${link}\n\nAbaikan email ini jika kamu tidak memintanya.` });
+    // Delivery errors are logged, not returned, so the response stays identical (no account enumeration).
+    await sendMail({ to: user.email, subject: 'Reset password DEPAI', text: `Halo ${user.name},\n\nBuka tautan berikut untuk mereset password (berlaku 1 jam):\n${link}\n\nAbaikan email ini jika kamu tidak memintanya.` }).catch((e) => console.error('[mail] gagal mengirim reset password:', e.message));
     await audit(req, 'auth.forgot_password', { targetType: 'user', targetId: user.id });
   }
   // Same response whether or not the email exists (no account enumeration)

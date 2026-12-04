@@ -35,8 +35,9 @@ const config = {
     clientSecret: env('GITHUB_CLIENT_SECRET', ''),
     callbackUrl: env('GITHUB_CALLBACK_URL', 'http://localhost:3000/api/github/callback'),
   },
-  smtpUrl: env('SMTP_URL', ''),
-  mailFrom: env('MAIL_FROM', 'DEPAI <no-reply@depai.dev>'),
+  resend: { apiKey: env('RESEND_API_KEY', ''), baseUrl: env('RESEND_BASE_URL', 'https://api.resend.com') },
+  // Must use a domain verified in Resend (onboarding@resend.dev only delivers to your own Resend account email).
+  mailFrom: env('MAIL_FROM', 'DEPAI <onboarding@resend.dev>'),
   limits: {
     maxUploadMb: int('MAX_UPLOAD_MB', 50),
     maxUncompressedMb: int('MAX_UNCOMPRESSED_MB', 300),
