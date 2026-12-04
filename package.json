@@ -1,0 +1,29 @@
+{
+  "name": "depai-v3",
+  "version": "3.0.0",
+  "description": "DEPAI V3.0 — Ultimate AI Agent Platform (Groq multi-model, Computer Mode, OpenCode, GitHub, ZIP)",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server/index.js",
+    "start": "node server/index.js",
+    "executor": "node executor/server.js",
+    "db:migrate": "node server/db/migrate.js",
+    "test": "node --test tests/",
+    "check": "node scripts/check-syntax.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "helmet": "^8.3.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.3",
+    "pg": "^8.23.1"
+  }
+}
