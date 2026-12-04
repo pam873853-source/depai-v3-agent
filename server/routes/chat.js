@@ -62,6 +62,7 @@ r.post('/conversations/:id/stream', chatLimiter, ah(async (req, res) => {
   const b = validate(req.body, {
     content: { type: 'string', max: 100000, trim: false }, model: { type: 'string', max: 200, default: 'auto' },
     attachmentIds: { type: 'array', max: 10, default: [] }, regenerate: { type: 'boolean', default: false }, editMessageId: { type: 'string' },
+    mode: { type: 'string', enum: ['chat', 'research'] }, // per-message mode picked in the composer
   });
   const keyInfo = await groq.getGroqKey(req.user.id);
   const settings = await db.one('SELECT * FROM user_settings WHERE user_id=$1', [req.user.id]);
@@ -104,13 +105,13 @@ r.post('/conversations/:id/stream', chatLimiter, ah(async (req, res) => {
     return { role: m.role, content };
   });
   const { models } = await getModels(req.user.id, { key: keyInfo.key });
-  const research = conv.mode === 'research';
+  const research = b.mode ? b.mode === 'research' : conv.mode === 'research';
   let model = b.model; let reason = 'Dipilih manual';
   if ((!model || model === 'auto') && settings?.auto_model_router === false && settings?.default_model && models.some((m) => m.modelId === settings.default_model && m.enabled && m.available !== false)) {
     model = settings.default_model; reason = 'Default model (Auto Router dimatikan di Settings)';
   }
   if (!model || model === 'auto') {
-    const rt = route({ prompt: userMsg.content, mode: conv.mode, contextChars, models, needBrowserSearch: research });
+    const rt = route({ prompt: userMsg.content, mode: research ? 'research' : conv.mode, contextChars, models, needBrowserSearch: research });
     if (!rt) throw new HttpError(400, 'Tidak ada model yang tersedia. Periksa API key dan Model Explorer.');
     model = rt.model; reason = rt.reason;
   }

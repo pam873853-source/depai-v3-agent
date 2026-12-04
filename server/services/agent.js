@@ -132,7 +132,7 @@ async function finalize(ctx, task, { text, status }) {
   let tree = [];
   try { tree = (await executor.tree(ctx.project.workspace_id)).entries.filter((e) => !e.path.startsWith('.home')).map((e) => (e.type === 'dir' ? e.path + '/' : e.path)); } catch {}
   const summary = {
-    projectId: ctx.project.id, projectName: ctx.project.name, status,
+    taskId: task.id, projectId: ctx.project.id, projectName: ctx.project.name, status,
     filesCreated: ctx.changes.created.size, filesModified: ctx.changes.modified.size, filesDeleted: ctx.changes.deleted.size,
     created: [...ctx.changes.created], modified: [...ctx.changes.modified], deleted: [...ctx.changes.deleted],
     errors: ctx.errors, testStatus: ctx.testStatus, tree, version: version?.version || null, summary: text,

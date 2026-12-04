@@ -106,7 +106,7 @@ async function runOpenCode({ req, project, prompt, ocModel, emit, signal }) {
     const fresh = await projects.getProject(req.user.id, project.id);
     const ver = await projects.saveVersion(fresh, { message: `OpenCode: ${prompt.slice(0, 120)}`, createdBy: 'agent', taskId: task.id, changes });
     await db.query(`UPDATE opencode_sessions SET status='idle', last_output=$2 WHERE id=$1`, [os.id, text?.slice(0, 20000)]);
-    const summary = { projectId: project.id, projectName: project.name, status: 'completed', engine: 'opencode', filesCreated: changes.created.size, filesModified: changes.modified.size, filesDeleted: changes.deleted.size,
+    const summary = { taskId: task.id, projectId: project.id, projectName: project.name, status: 'completed', engine: 'opencode', filesCreated: changes.created.size, filesModified: changes.modified.size, filesDeleted: changes.deleted.size,
       created: [...changes.created], modified: [...changes.modified], deleted: [...changes.deleted], errors: 0, testStatus: 'not_run', tree: after.map((f) => f.path), version: ver.version, summary: text, downloadUrl: `/api/projects/${project.id}/export`, model: `${providerID}/${modelID}` };
     await db.query(`UPDATE agent_runs SET status='completed', output=$2, finished_at=now(), progress=100 WHERE id=$1`, [run.id, text?.slice(0, 50000)]);
     await db.query(`UPDATE agent_tasks SET status='completed', summary=$2, finished_at=now() WHERE id=$1`, [task.id, summary]);

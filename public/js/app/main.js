@@ -2,19 +2,21 @@ import { get, post, patch, setCsrf } from './api.js';
 import { h, icon, icons, $, toast, fail, ago, THEME_ICON } from './ui.js';
 
 const NAV = [
-  ['WORKSPACE', [['chat', 'New Chat', 'message-square-plus'], ['agent', 'AI Agent', 'bot'], ['computer', 'Computer Mode', 'monitor'], ['builder', 'Project Builder', 'blocks'], ['projects', 'My Projects', 'folder-kanban']]],
+  ['WORKSPACE', [['chat', 'New Chat', 'message-square-plus'], ['builder', 'Project Builder', 'blocks'], ['projects', 'My Projects', 'folder-kanban']]],
   ['DEVELOPMENT', [['editor', 'Code Editor', 'code-2'], ['terminal', 'Terminal', 'terminal-square'], ['files', 'File Manager', 'folder-tree'], ['zip', 'ZIP Manager', 'file-archive'], ['github', 'GitHub', 'github'], ['opencode', 'OpenCode', 'square-terminal']]],
-  ['AI TOOLS', [['models', 'Model Explorer', 'cpu'], ['multi-agent', 'Multi-Agent', 'network'], ['research', 'Web Research', 'globe'], ['documents', 'Document Reader', 'file-text'], ['playground', 'AI Playground', 'flask-conical']]],
+  ['AI TOOLS', [['models', 'Model Explorer', 'cpu'], ['playground', 'AI Playground', 'flask-conical']]],
   ['ACCOUNT', [['usage', 'Usage & Analytics', 'bar-chart-3'], ['api', 'API Management', 'key-round'], ['settings', 'Settings', 'settings'], ['help', 'Help Center', 'life-buoy']]],
 ];
 const ROUTES = {
-  chat: ['./views/chat.js', { mode: 'chat' }], research: ['./views/chat.js', { mode: 'research' }], documents: ['./views/chat.js', { mode: 'documents' }],
-  agent: ['./views/workspace.js', { mode: 'agent' }], computer: ['./views/workspace.js', { mode: 'computer' }], 'multi-agent': ['./views/workspace.js', { mode: 'multi' }],
+  chat: ['./views/chat.js', {}],
   editor: ['./views/workspace.js', { mode: 'editor' }], terminal: ['./views/workspace.js', { mode: 'terminal' }], files: ['./views/workspace.js', { mode: 'files' }],
   builder: ['./views/projects.js', { mode: 'builder' }], projects: ['./views/projects.js', { mode: 'list' }],
   zip: ['./views/zip.js', {}], github: ['./views/github.js', {}], opencode: ['./views/opencode.js', {}], models: ['./views/models.js', {}],
   playground: ['./views/playground.js', {}], usage: ['./views/usage.js', {}], api: ['./views/apimgmt.js', {}], settings: ['./views/settings.js', {}], help: ['./views/help.js', {}],
 };
+// Chat modes are picked inside the composer (Chat · Web Research · Agent · Computer · Multi-Agent · OpenCode).
+// Old links keep working: #/agent/<projectId> → #/chat?mode=agent&project=<projectId>
+const MODE_REDIRECT = { agent: 'agent', computer: 'computer', 'multi-agent': 'multi', research: 'research', documents: 'chat' };
 const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 export const app = { user: null, status: null };
 
@@ -31,9 +33,10 @@ async function route() {
   const [hashPath, hashQuery = ''] = (location.hash || '#/chat').split('?');
   const [, key = 'chat', ...rest] = hashPath.split('/');
   const params = rest.map(decodeURIComponent);
+  if (MODE_REDIRECT[key]) { const q = new URLSearchParams(hashQuery); q.set('mode', MODE_REDIRECT[key]); if (params[0]) q.set('project', params[0]); location.replace(`#/chat?${q}`); return; }
   const r = ROUTES[key] || ROUTES.chat;
   document.querySelectorAll('.sb-link, .bottom-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#/${key}`));
-  $('#pageTitle').textContent = TITLES[key] || 'DEPAI';
+  $('#pageTitle').textContent = key === 'chat' ? 'DEPAI' : TITLES[key] || 'DEPAI';
   document.title = `${TITLES[key] || 'DEPAI'} — DEPAI V3.0`;
   $('#shell').classList.remove('drawer');
   const my = ++seq;

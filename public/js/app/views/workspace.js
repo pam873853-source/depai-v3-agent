@@ -15,7 +15,7 @@ const ROLE_ICON = { planner: 'map', researcher: 'search', coder: 'code-2', teste
 const ROLE_LABEL = { planner: 'Planner', researcher: 'Research', coder: 'Coding', tester: 'Testing', debugger: 'Debugging', reviewer: 'Review', documenter: 'Documentation' };
 const fileIcon = (p) => (/\.(js|ts|jsx|tsx|py|php|sql|css|html|json)$/.test(p) ? 'file-code-2' : /\.(md|txt)$/.test(p) ? 'file-text' : /\.(png|jpe?g|gif|svg|webp|ico)$/.test(p) ? 'image' : 'file');
 
-export async function render(root, { mode, params }) {
+export async function render(root, { mode, params, embedded = false, onProject }) {
   const M = MODES[mode];
   let projects = await get('/api/projects');
   let pid = params[0] || sessionStorage.getItem('depai.lastProject') || projects[0]?.id || null;
@@ -327,8 +327,10 @@ export async function render(root, { mode, params }) {
   }
   promptTa.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runAgent(); });
 
-  projSel.addEventListener('change', () => { pid = projSel.value || null; if (pid) sessionStorage.setItem('depai.lastProject', pid); open.clear(); active = null; edBody.hidden = true; edEmpty.hidden = false; drawTabs(); history.replaceState(null, '', `#/${mode}${pid ? '/' + pid : ''}`); loadTree(); });
+  projSel.addEventListener('change', () => { pid = projSel.value || null; if (pid) sessionStorage.setItem('depai.lastProject', pid); open.clear(); active = null; edBody.hidden = true; edEmpty.hidden = false; drawTabs(); if (!embedded) history.replaceState(null, '', `#/${mode}${pid ? '/' + pid : ''}`); onProject?.(pid); loadTree(); });
   if (pid) sessionStorage.setItem('depai.lastProject', pid);
+  // Embedded (chat Files panel): let the host refresh the tree / open files when the agent changes the workspace.
+  if (embedded) root.ws = { reload: () => { loadTree(); reloadOpenFiles(); }, open: (p) => openFile(p), markChanged: (paths) => { paths.forEach((p) => changed.add(p)); } };
   await loadTree();
   if (mode === 'terminal') termIn.focus();
   if (M.agent) promptTa.focus();

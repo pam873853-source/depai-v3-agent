@@ -19,6 +19,21 @@ Execution Service (executor/) — terminal, file system, proses preview, ZIP
 
 Computer Mode hanya menjalankan perintah di sandbox server (workspace project), bukan di komputer pengguna. Tidak ada shell bebas: perintah di-parse tanpa shell, dicek terhadap allowlist, pipe/redirect/substitusi ditolak, dan setiap tool tunduk pada Settings → Agent → Tools Access.
 
+## Mode di kolom chat
+
+Semua mode dipilih dari menu di kolom chat (tombol mode di samping ikon lampiran), seperti Perplexity — tidak lagi ada di sidebar:
+
+| Mode | Fungsi |
+|---|---|
+| Chat | Tanya jawab & tulis kode (Groq, model router) |
+| Web Research | Riset web dengan sumber |
+| Agent | Menulis kode, menjalankan test di sandbox, memperbaiki error |
+| Computer | Mengoperasikan workspace sandbox: file, terminal, preview |
+| Multi-Agent | Planner → Coding → Testing → Review → Docs |
+| OpenCode | Lewat server OpenCode resmi, fallback ke Groq bila tidak tersedia |
+
+Pada mode Agent/Computer/Multi-Agent/OpenCode, langkah kerja (file yang ditulis, diff edit, output terminal, persetujuan) tampil langsung sebagai pesan chat biasa selebar kolom chat. Tombol **File & Editor** membuka panel workspace besar (explorer folder, editor, terminal, preview) di samping chat — layar penuh di HP. URL lama `#/agent`, `#/computer`, `#/multi-agent`, `#/research` otomatis dialihkan ke chat dengan mode yang sesuai.
+
 ## Struktur folder
 
 ```
