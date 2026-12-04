@@ -28,6 +28,18 @@ function buildSidebar() {
   }
   icons(nav);
 }
+/** Mobile drawer: chat history lives here (no extra buttons above the chat). */
+async function loadRecent() {
+  let box = $('#sbRecent');
+  if (!box) { box = h('div', { class: 'sb-group sb-recent', id: 'sbRecent' }); $('#sbNav').firstElementChild.after(box); }
+  box.innerHTML = ''; box.append(h('div', { class: 'sb-gt' }, 'Riwayat chat'));
+  try {
+    const rows = (await get('/api/conversations')).slice(0, 30);
+    if (!rows.length) box.append(h('div', { class: 'tiny muted sb-empty' }, 'Belum ada percakapan.'));
+    for (const c of rows) box.append(h('a', { class: 'sb-link', href: `#/chat/${c.id}`, title: c.title }, icon(c.project_id ? 'folder-git-2' : 'message-square'), h('span', {}, c.title || 'Percakapan')));
+  } catch { box.append(h('div', { class: 'tiny muted sb-empty' }, 'Riwayat tidak dapat dimuat.')); }
+  icons(box);
+}
 let cleanup = null; let seq = 0;
 async function route() {
   const [hashPath, hashQuery = ''] = (location.hash || '#/chat').split('?');
@@ -83,7 +95,7 @@ async function boot() {
   const shell = $('#shell');
   if (localStorage.getItem('depai.sb') === 'collapsed') shell.classList.add('collapsed'); // UI preference only, not auth
   $('#sbCollapse').addEventListener('click', () => { shell.classList.toggle('collapsed'); localStorage.setItem('depai.sb', shell.classList.contains('collapsed') ? 'collapsed' : 'open'); });
-  $('#sbOpen').addEventListener('click', () => shell.classList.add('drawer'));
+  $('#sbOpen').addEventListener('click', () => { shell.classList.add('drawer'); loadRecent(); });
   $('#sbBackdrop').addEventListener('click', () => shell.classList.remove('drawer'));
   $('#notifBtn').addEventListener('click', () => notifications().catch(fail));
   document.addEventListener('click', (e) => { const p = $('#notifPanel'); if (!p.hidden && !p.contains(e.target) && !$('#notifBtn').contains(e.target)) p.hidden = true; });

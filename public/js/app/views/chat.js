@@ -70,8 +70,7 @@ export async function render(root, { params, query }) {
     h('div', { class: 'mode-wrap' }, modeBtn, modeMenu), projSel, modelSel, h('span', { class: 'grow' }), stopBtn, sendBtn), fileIn);
   const composer = h('div', { class: 'composer' }, compIn);
   const filesBtn = h('button', { class: 'btn btn-sm', title: 'Buka file, editor & terminal project', onclick: () => toggleFiles() }, icon('folder-tree'), h('span', { class: 'hide-sm' }, 'File & Editor'));
-  const topBar = h('div', { class: 'chat-top' }, h('button', { class: 'btn btn-ghost btn-sm mob-only', onclick: () => wrap.classList.toggle('show-list') }, icon('history'), ' Riwayat'),
-    h('button', { class: 'btn btn-ghost btn-sm mob-only', onclick: () => newChat() }, icon('plus'), ' Baru'), h('span', { class: 'grow' }), filesBtn);
+  const topBar = h('div', { class: 'chat-top' }, h('span', { class: 'grow' }), filesBtn);
   const wsTitle = h('b', { class: 'grow small' }, 'Workspace');
   const wsBody = h('div', { class: 'ws-panel-body' });
   const wsPanel = h('aside', { class: 'ws-panel', hidden: true, 'aria-label': 'Workspace project' },
