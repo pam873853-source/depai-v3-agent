@@ -68,7 +68,7 @@ async function detail(root, id) {
   p.github ? h('div', { class: 'card pad', style: { marginTop: '14px' } }, h('div', { class: 'row' }, icon('github'), h('b', {}, p.github.full_name), badge(p.github.branch), h('a', { href: p.github.html_url, target: '_blank', rel: 'noopener', class: 'small muted' }, 'Buka di GitHub'))) : null,
   h('div', { class: 'card', style: { marginTop: '14px' } }, h('div', { class: 'row between pad' }, h('b', {}, 'Riwayat versi'), h('button', { class: 'btn btn-sm', onclick: async () => { try { await post(`/api/projects/${id}/versions`, { message: 'Snapshot manual' }); location.reload(); } catch (e) { fail(e); } } }, icon('camera'), 'Buat snapshot')),
     versions.length ? h('div', { class: 'tbl-wrap' }, vt) : empty('history', 'Belum ada versi.')),
-  h('div', { class: 'card pad', style: { marginTop: '14px', borderColor: '#3f1d1d' } }, h('b', {}, 'Zona berbahaya'), h('p', { class: 'muted small' }, 'Menghapus project akan menghapus workspace di execution service.'),
+  h('div', { class: 'card pad', style: { marginTop: '14px', borderColor: 'var(--err-line)' } }, h('b', {}, 'Zona berbahaya'), h('p', { class: 'muted small' }, 'Menghapus project akan menghapus workspace di execution service.'),
     h('button', { class: 'btn btn-danger', onclick: async () => {
       const inp = h('input', { class: 'input', placeholder: p.name });
       const ok = await modal('Hapus project', h('div', {}, h('p', { class: 'muted small' }, `Ketik "${p.name}" untuk konfirmasi.`), inp), [{ label: 'Hapus permanen', danger: true, value: () => (inp.value === p.name ? true : (toast('Nama tidak cocok', 'err'), undefined)) }]);

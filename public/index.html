@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#080808"><script src="/js/theme.js"></script>
 <title>DEPAI V3.0 — Ultimate AI Agent Platform</title>
 <meta name="description" content="Bangun project, tulis kode, kelola repository, analisis file, dan otomatisasi pekerjaan langsung dalam satu platform AI Agent.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,6 +17,7 @@
       <a href="#features">Fitur</a><a href="#models">Model AI</a><a href="#computer">Computer Mode</a><a href="#pricing">Harga</a><a href="#docs">Dokumentasi</a>
     </nav>
     <div class="nav-cta">
+      <button class="btn btn-ghost btn-icon btn-sm" data-theme-toggle aria-label="Ganti tema"><i data-lucide="moon"></i></button>
       <a href="/login" class="btn btn-ghost btn-sm" id="navLogin">Login</a>
       <a href="/register" class="btn btn-primary btn-sm" id="navStart">Get Started</a>
       <button class="btn btn-ghost btn-icon btn-sm nav-burger" id="burger" aria-label="Menu" aria-expanded="false"><i data-lucide="menu"></i></button>
@@ -102,7 +103,7 @@ app.<span class="f">get</span>(<span class="s">'/api/health'</span>, (req, res) 
   <div class="wrap two">
     <div class="orch card reveal" data-anim="left" aria-label="OpenCode dan model AI terhubung ke DEPAI Orchestrator">
       <svg viewBox="0 0 420 300" class="orch-svg" aria-hidden="true">
-        <defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".05"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/></linearGradient></defs>
+        <defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".05"/><stop offset=".5" stop-color="currentColor" stop-opacity=".9"/><stop offset="1" stop-color="currentColor" stop-opacity=".05"/></linearGradient></defs>
         <g class="wires"><path d="M90 60 C200 60 200 150 210 150"/><path d="M90 150 L210 150"/><path d="M90 240 C200 240 200 150 210 150"/><path d="M330 150 C330 150 330 150 330 150"/></g>
         <g class="pulses"><path class="p1" d="M90 60 C200 60 200 150 210 150"/><path class="p2" d="M90 150 L210 150"/><path class="p3" d="M90 240 C200 240 200 150 210 150"/></g>
       </svg>

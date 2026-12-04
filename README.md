@@ -82,6 +82,11 @@ Vercel tidak bisa menjalankan terminal persisten, jadi Execution Service dideplo
 2. Neon: buat database, jalankan `DATABASE_URL=... npm run db:migrate`.
 3. Vercel: import repo GitHub, set env `DATABASE_URL`, `DATABASE_SSL=true`, `ENCRYPTION_KEY`, `APP_URL`, `EXECUTOR_URL=https://<executor>`, `EXECUTOR_TOKEN`, GitHub OAuth, `OPENCODE_URL` (opsional), `SMTP_URL` (opsional). `vercel.json` sudah mengarahkan semua route ke `api/index.js`.
 
+## Tampilan
+
+- Tiga mode tema: Sistem (mengikuti perangkat, berubah otomatis), Gelap, dan Terang. Untuk pengguna login, tema disimpan di `user_settings.theme`; tombol tema ada di topbar dan Settings → General. Di landing/login, preferensi disimpan di browser.
+- Halaman tidak bisa di-zoom (pinch, double-tap, Ctrl+scroll, Ctrl +/-) dan tidak bisa digeser ke samping; blok kode, tabel, dan terminal tetap bisa di-scroll horizontal di dalam panelnya.
+
 ## Keamanan
 
 - Password bcrypt, session token acak (hash SHA-256 di DB), cookie HTTP-only + SameSite, CSRF token, RBAC (user/admin), rate limit login/chat/agent.
@@ -96,4 +101,3 @@ Vercel tidak bisa menjalankan terminal persisten, jadi Execution Service dideplo
 - OpenCode diuji terhadap `opencode serve` asli (health, providers, session, event stream); menjalankan prompt OpenCode butuh provider/model yang dikonfigurasi di OpenCode.
 - Terminal sengaja menolak pipe, redirect, dan substitusi shell.
 - Template Python (FastAPI) dan PHP tidak diuji otomatis (fastapi/php tidak terpasang di sandbox pengembangan); template Node diuji.
-- Hanya satu tema (gelap).

@@ -1,26 +1,27 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#080808"><script src="/js/theme.js"></script>
 <title>Masuk — DEPAI V3.0</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/base.css"><link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
 <style>
 body{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
-.side{background:radial-gradient(ellipse at 30% 20%,#1a1a1a,#080808 60%);border-right:1px solid var(--border);padding:40px;display:flex;flex-direction:column;justify-content:space-between}
+.side{background:radial-gradient(ellipse at 30% 20%,var(--s2),var(--bg) 60%);border-right:1px solid var(--border);padding:40px;display:flex;flex-direction:column;justify-content:space-between}
 .side h2{font-size:38px;letter-spacing:-.03em;line-height:1.1;margin:0 0 12px}
 .form-wrap{display:grid;place-items:center;padding:32px 20px}
 form{width:100%;max-width:380px;display:grid;gap:16px}
 h1{font-size:26px;margin:0;letter-spacing:-.02em}
 .logo{display:flex;gap:10px;align-items:center;font-weight:800;text-decoration:none;letter-spacing:.04em}
-.alert{padding:10px 12px;border-radius:10px;font-size:14px;display:none}.alert.show{display:block}.alert.err{background:#2a1212;border:1px solid #4a1f1f;color:#fecaca}.alert.ok{background:#0f2016;border:1px solid #1f3d2a;color:#bbf7d0}
+.alert{padding:10px 12px;border-radius:10px;font-size:14px;display:none}.alert.show{display:block}.alert.err{background:var(--err-bg);border:1px solid var(--err-line);color:var(--err)}.alert.ok{background:var(--ok-bg);border:1px solid var(--ok-line);color:var(--ok)}
 .links{display:flex;justify-content:space-between;font-size:14px}.links a{color:var(--muted)}
 .pw{position:relative}.pw button{position:absolute;right:6px;top:4px}
 @media (max-width:860px){body{grid-template-columns:1fr}.side{display:none}}
 </style>
 </head>
 <body>
+<button class="btn btn-ghost btn-icon btn-sm" data-theme-toggle aria-label="Ganti tema" style="position:fixed;top:14px;right:14px;z-index:20"><i data-lucide="moon"></i></button>
 <aside class="side">
   <a href="/" class="logo"><img src="/assets/logo.svg" width="28" height="28" alt="">DEPAI</a>
   <div><h2>Your AI Agent.<br>Your Computer.<br>Your Creation.</h2><p class="muted">Login untuk melanjutkan ke workspace, project, dan agent milikmu.</p></div>

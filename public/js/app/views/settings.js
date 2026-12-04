@@ -1,5 +1,5 @@
 import { get, post, put, patch, del } from '../api.js';
-import { h, icon, icons, toast, fail, confirmBox, modal, toggle, badge, fmtDate, ago } from '../ui.js';
+import { h, icon, icons, toast, fail, confirmBox, modal, toggle, badge, fmtDate, ago, themePicker } from '../ui.js';
 import { app } from '../main.js';
 
 const SECTIONS = ['General', 'AI', 'Agent', 'Tools Access', 'GitHub', 'Database', 'API', 'Account'];
@@ -22,7 +22,7 @@ export async function render(root, { params }) {
       lang.addEventListener('change', () => save({ language: lang.value }));
       const notif = toggle(s.notifications?.agentDone !== false, (v) => save({ notifications: { ...(s.notifications || {}), agentDone: v } }));
       b.append(h('div', { class: 'card pad' }, row('Bahasa default AI', 'Bahasa jawaban default chat ketika bahasa user tidak jelas.', lang),
-        row('Tema', 'DEPAI V3.0 saat ini hanya menyediakan tema gelap (sesuai desain).', badge('Dark')),
+        row('Tema', 'Sistem mengikuti pengaturan perangkat (gelap/terang otomatis). Disimpan di akun kamu.', themePicker((m) => save({ theme: m }, `Tema: ${window.DepaiTheme.LABELS[m]}`))),
         row('Notifikasi agent selesai', 'Tampilkan notifikasi saat agent task selesai.', notif)));
     },
     async AI(b) {
@@ -99,7 +99,7 @@ export async function render(root, { params }) {
       h('div', { class: 'card pad', style: { marginTop: '14px' } }, h('b', {}, 'Ganti password'), h('div', { class: 'row', style: { marginTop: '10px', flexWrap: 'wrap' } }, cp, np, h('button', { class: 'btn', onclick: async () => { try { await post('/api/auth/change-password', { currentPassword: cp.value, newPassword: np.value }); cp.value = np.value = ''; toast('Password diganti. Sesi lain telah dicabut.', 'ok'); loadSess(); } catch (e) { fail(e); } } }, 'Ganti'))),
       h('div', { class: 'card', style: { marginTop: '14px' } }, h('div', { class: 'pad' }, h('b', {}, 'Sesi aktif')), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, sessBox))),
       h('div', { class: 'card', style: { marginTop: '14px' } }, h('div', { class: 'pad' }, h('b', {}, 'Audit log')), h('div', { class: 'tbl-wrap', style: { maxHeight: '300px', overflow: 'auto' } }, h('table', { class: 'tbl' }, h('tbody', {}, ...audits.map((a) => h('tr', {}, h('td', { class: 'tiny muted' }, fmtDate(a.created_at)), h('td', { class: 'mono tiny' }, a.action), h('td', { class: 'tiny muted' }, a.ip_address || ''))))))),
-      h('div', { class: 'card pad', style: { marginTop: '14px', borderColor: '#3f1d1d' } }, h('b', {}, 'Hapus akun'), h('p', { class: 'muted small' }, 'Akun dinonaktifkan dan semua sesi dicabut.'), h('button', { class: 'btn btn-danger', onclick: async () => {
+      h('div', { class: 'card pad', style: { marginTop: '14px', borderColor: 'var(--err-line)' } }, h('b', {}, 'Hapus akun'), h('p', { class: 'muted small' }, 'Akun dinonaktifkan dan semua sesi dicabut.'), h('button', { class: 'btn btn-danger', onclick: async () => {
         const pw = h('input', { class: 'input', type: 'password', placeholder: 'Password' });
         const ok = await modal('Hapus akun', h('div', {}, h('p', { class: 'muted small' }, 'Masukkan password untuk konfirmasi.'), pw), [{ label: 'Hapus akun', danger: true, value: () => pw.value || undefined }]);
         if (ok) { try { await del('/api/auth/account', { password: pw.value }); location.href = '/'; } catch (e) { fail(e); } }

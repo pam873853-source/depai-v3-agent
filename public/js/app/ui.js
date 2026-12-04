@@ -67,3 +67,12 @@ export function renderMarkdown(el, text) {
   });
   icons(el);
 }
+
+// ---------- theme (Sistem / Gelap / Terang) ----------
+export const THEME_ICON = { system: 'monitor', dark: 'moon', light: 'sun' };
+export function themePicker(onpick) {
+  const T = window.DepaiTheme; const wrap = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Tema' });
+  const btns = ['system', 'dark', 'light'].map((m) => h('button', { type: 'button', role: 'radio', 'data-mode': m, onclick: () => { T.set(m); onpick?.(m); } }, icon(THEME_ICON[m]), T.LABELS[m]));
+  const sync = () => btns.forEach((b) => { const on = b.dataset.mode === T.get(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+  wrap.append(...btns); sync(); window.addEventListener('depai:theme', sync); return wrap;
+}

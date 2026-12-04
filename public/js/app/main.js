@@ -1,5 +1,5 @@
-import { get, post, setCsrf } from './api.js';
-import { h, icon, icons, $, toast, fail, ago } from './ui.js';
+import { get, post, patch, setCsrf } from './api.js';
+import { h, icon, icons, $, toast, fail, ago, THEME_ICON } from './ui.js';
 
 const NAV = [
   ['WORKSPACE', [['chat', 'New Chat', 'message-square-plus'], ['agent', 'AI Agent', 'bot'], ['computer', 'Computer Mode', 'monitor'], ['builder', 'Project Builder', 'blocks'], ['projects', 'My Projects', 'folder-kanban']]],
@@ -84,6 +84,15 @@ async function boot() {
   $('#sbBackdrop').addEventListener('click', () => shell.classList.remove('drawer'));
   $('#notifBtn').addEventListener('click', () => notifications().catch(fail));
   document.addEventListener('click', (e) => { const p = $('#notifPanel'); if (!p.hidden && !p.contains(e.target) && !$('#notifBtn').contains(e.target)) p.hidden = true; });
+  // Theme: backend user_settings.theme is the source of truth; the topbar button cycles Sistem → Gelap → Terang.
+  const T = window.DepaiTheme; const tb = $('#themeBtn');
+  const paintTheme = () => { tb.innerHTML = ''; tb.append(icon(THEME_ICON[T.get()])); tb.title = `Tema: ${T.LABELS[T.get()]}`; icons(tb); };
+  addEventListener('depai:theme', paintTheme); paintTheme();
+  get('/api/settings').then((s) => { if (s.theme && s.theme !== T.get()) T.set(s.theme); }).catch(() => {});
+  tb.addEventListener('click', async () => {
+    const order = ['system', 'dark', 'light']; const m = order[(order.indexOf(T.get()) + 1) % 3]; T.set(m);
+    try { await patch('/api/settings', { theme: m }); toast(`Tema: ${T.LABELS[m]}`, 'ok'); } catch (e) { fail(e); }
+  });
   get('/api/me/notifications').then((l) => { $('#notifDot').hidden = !l.some((n) => !n.read_at); }).catch(() => {});
   icons();
   addEventListener('hashchange', route);

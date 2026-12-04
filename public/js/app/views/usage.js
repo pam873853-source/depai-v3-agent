@@ -17,15 +17,20 @@ export async function render(root) {
       const c1 = h('canvas'); const c2 = h('canvas');
       body.append(h('div', { class: 'grid g2', style: { marginTop: '14px' } }, h('div', { class: 'card pad' }, h('b', {}, 'Token per hari'), h('div', { style: { height: '260px' } }, c1)), h('div', { class: 'card pad' }, h('b', {}, 'Request per model'), h('div', { style: { height: '260px' } }, c2))));
       if (window.Chart) {
-        Chart.defaults.color = '#A1A1AA'; Chart.defaults.borderColor = '#262626';
+        const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+        const light = document.documentElement.dataset.theme === 'light';
+        const pal = light ? ['#0a0a0a', '#52525b', '#71717a', '#a1a1aa', '#d4d4d8', '#e4e4e7'] : ['#F5F5F5', '#a1a1aa', '#71717a', '#52525b', '#3f3f46', '#27272a'];
+        Chart.defaults.color = cv('--muted'); Chart.defaults.borderColor = cv('--border');
+        charts.forEach((c) => c.destroy()); charts.length = 0;
         const labels = u.daily.map((r) => new Date(r.day).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }));
-        charts.push(new Chart(c1, { type: 'bar', data: { labels, datasets: [{ label: 'Prompt', data: u.daily.map((r) => +r.prompt_tokens), backgroundColor: '#52525b' }, { label: 'Completion', data: u.daily.map((r) => +r.completion_tokens), backgroundColor: '#F5F5F5' }] }, options: { maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } } }));
-        charts.push(new Chart(c2, { type: 'doughnut', data: { labels: u.byModel.map((m) => m.model), datasets: [{ data: u.byModel.map((m) => m.requests), backgroundColor: ['#F5F5F5', '#a1a1aa', '#71717a', '#52525b', '#3f3f46', '#27272a'] }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } }));
+        charts.push(new Chart(c1, { type: 'bar', data: { labels, datasets: [{ label: 'Prompt', data: u.daily.map((r) => +r.prompt_tokens), backgroundColor: pal[2] }, { label: 'Completion', data: u.daily.map((r) => +r.completion_tokens), backgroundColor: pal[0] }] }, options: { maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } } }));
+        charts.push(new Chart(c2, { type: 'doughnut', data: { labels: u.byModel.map((m) => m.model), datasets: [{ data: u.byModel.map((m) => m.requests), backgroundColor: pal }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } }));
       }
     }
     if (u.byModel.length) body.append(h('div', { class: 'card', style: { marginTop: '14px' } }, h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Model'), h('th', {}, 'Request'), h('th', {}, 'Token'), h('th', {}, 'Latensi rata-rata'))),
       h('tbody', {}, ...u.byModel.map((m) => h('tr', {}, h('td', { class: 'mono small' }, m.model), h('td', {}, fmtNum(m.requests)), h('td', {}, fmtNum(m.tokens)), h('td', {}, `${m.avg_latency ?? '-'} ms`))))))));
   }
   days.addEventListener('change', load); await load();
-  return () => charts.forEach((c) => c.destroy());
+  const onTheme = () => load(); window.addEventListener('depai:theme', onTheme);
+  return () => { window.removeEventListener('depai:theme', onTheme); charts.forEach((c) => c.destroy()); };
 }
