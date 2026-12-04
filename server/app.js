@@ -3,7 +3,7 @@ const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
-const { loadSession, requireAuth, csrf, originCheck } = require('./middleware/auth');
+const { loadSession, requireAuth, requireRole, csrf, originCheck } = require('./middleware/auth');
 const { rateLimit } = require('./middleware/rateLimit');
 const { notFound, errorHandler } = require('./middleware/errors');
 const system = require('./routes/system');
@@ -25,7 +25,7 @@ function createApp() {
         'script-src': ["'self'", 'https://unpkg.com', 'https://cdn.jsdelivr.net'],
         'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://cdn.jsdelivr.net'],
         'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
-        'img-src': ["'self'", 'data:', 'blob:', 'https://avatars.githubusercontent.com'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https:'],
         'connect-src': ["'self'"],
         'frame-src': ["'self'"],
         'frame-ancestors': ["'self'"],
@@ -38,6 +38,7 @@ function createApp() {
   app.use(loadSession);
   app.use('/api', originCheck, csrf, rateLimit({ windowMs: 60000, max: 300, name: 'api' }));
 
+  app.use(require('./services/maintenance').gate);
   app.use('/api/system', system.pub);
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/agent', requireAuth, require('./routes/agent'));
@@ -46,6 +47,7 @@ function createApp() {
   app.use('/api/opencode', requireAuth, require('./routes/opencode'));
   app.use('/api/settings', requireAuth, require('./routes/settings'));
   app.use('/api/manage', requireAuth, require('./routes/apiManagement'));
+  app.use('/api/admin', requireAuth, requireRole('admin'), require('./routes/admin'));
   app.use('/api/me', requireAuth, system.priv);
   app.use('/api', requireAuth, require('./routes/chat'));
   app.use('/api', notFound);

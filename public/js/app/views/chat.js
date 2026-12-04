@@ -148,23 +148,31 @@ export async function render(root, { params, query }) {
     items.innerHTML = '';
     const mine = rows.filter((c) => c.mode !== 'playground');
     if (!mine.length) items.append(h('div', { class: 'muted small', style: { padding: '12px' } }, 'Belum ada percakapan.'));
-    for (const c of mine) {
-      items.append(h('div', { class: `conv ${c.id === convId ? 'on' : ''}`, onclick: () => { location.hash = `#/chat/${c.id}`; } },
-        c.pinned ? icon('pin') : c.project_id ? icon('folder-git-2') : null, h('span', { class: 't' }, c.title),
-        h('button', { class: 'btn btn-ghost btn-sm btn-icon x', title: 'Opsi', onclick: (e) => { e.stopPropagation(); convMenu(c); } }, icon('more-horizontal'))));
-    }
+    const pinned = mine.filter((c) => c.pinned); const rest = mine.filter((c) => !c.pinned);
+    const section = (label) => items.append(h('div', { class: 'conv-sec' }, label));
+    const row = (c) => items.append(h('div', { class: `conv ${c.id === convId ? 'on' : ''} ${c.pinned ? 'pinned' : ''}`, onclick: () => { location.hash = `#/chat/${c.id}`; } },
+      c.pinned ? icon('pin', 'pin-ic') : c.project_id ? icon('folder-git-2') : null, h('span', { class: 't', title: c.title }, c.title),
+      h('span', { class: 'conv-act' },
+        h('button', { class: 'btn btn-ghost btn-sm btn-icon', title: c.pinned ? 'Lepas sematan' : 'Sematkan chat', 'aria-label': c.pinned ? 'Lepas sematan' : 'Sematkan chat', onclick: (e) => { e.stopPropagation(); togglePin(c); } }, icon(c.pinned ? 'pin-off' : 'pin')),
+        h('button', { class: 'btn btn-ghost btn-sm btn-icon', title: 'Ganti nama', 'aria-label': 'Ganti nama', onclick: (e) => { e.stopPropagation(); renameConv(c); } }, icon('pencil')),
+        h('button', { class: 'btn btn-ghost btn-sm btn-icon danger', title: 'Hapus chat', 'aria-label': 'Hapus chat', onclick: (e) => { e.stopPropagation(); deleteConv(c); } }, icon('trash-2')))));
+    if (pinned.length) { section('Disematkan'); pinned.forEach(row); if (rest.length) section('Terbaru'); }
+    rest.forEach(row);
     icons(items);
   }
-  async function convMenu(c) {
-    const v = await modal(c.title, h('div', { class: 'col' }, h('p', { class: 'muted small' }, 'Kelola percakapan ini.')), [
-      { label: c.pinned ? 'Lepas pin' : 'Pin', value: () => 'pin' }, { label: 'Ganti nama', value: () => 'rename' }, { label: 'Hapus', danger: true, value: () => 'delete' }]);
-    try {
-      if (v === 'pin') await patch(`/api/conversations/${c.id}`, { pinned: !c.pinned });
-      if (v === 'rename') { const t = await prompt('Ganti nama', 'Judul', c.title); if (t) await patch(`/api/conversations/${c.id}`, { title: t }); }
-      if (v === 'delete' && await confirmBox('Hapus percakapan?', 'Percakapan akan dihapus dari riwayat. Project yang dibuat agent tetap ada di My Projects.', 'Hapus', true)) { await del(`/api/conversations/${c.id}`); if (c.id === convId) location.hash = '#/chat'; }
-      loadList();
-    } catch (e) { fail(e); }
+  async function togglePin(c) {
+    try { await patch(`/api/conversations/${c.id}`, { pinned: !c.pinned }); toast(c.pinned ? 'Sematan dilepas' : 'Chat disematkan', 'ok'); await loadList(); } catch (e) { fail(e); }
   }
+  async function renameConv(c) {
+    try { const t = await prompt('Ganti nama', 'Judul', c.title); if (t) { await patch(`/api/conversations/${c.id}`, { title: t }); await loadList(); } } catch (e) { fail(e); }
+  }
+  async function deleteConv(c) {
+    if (!(await confirmBox('Hapus chat?', `"${c.title}" akan dihapus dari riwayat. Project yang dibuat agent tetap ada di My Projects.`, 'Hapus', true))) return;
+    try { await del(`/api/conversations/${c.id}`); toast('Chat dihapus', 'ok'); if (c.id === convId) location.hash = '#/chat'; else await loadList(); } catch (e) { fail(e); }
+  }
+  // other parts of the app (mobile drawer) can ask the list to refresh
+  const onConvChanged = () => loadList().catch(() => {});
+  addEventListener('depai:conversations', onConvChanged);
   let st; search.addEventListener('input', () => { clearTimeout(st); st = setTimeout(() => loadList().catch(fail), 250); });
   function newChat() { const q = mode !== 'chat' ? `?mode=${mode}` : ''; if (convId) location.hash = `#/chat${q}`; else { projectId = null; projSel.value = ''; closeFiles(); showWelcome(); } }
 
@@ -328,5 +336,5 @@ export async function render(root, { params, query }) {
   paintMode();
   await Promise.all([loadList().catch(fail), loadConv().catch(fail)]);
   autosize(); ta.focus();
-  return () => { controller?.abort(); document.removeEventListener('click', outside); try { wsCleanup?.(); } catch {} };
+  return () => { controller?.abort(); removeEventListener('depai:conversations', onConvChanged); document.removeEventListener('click', outside); try { wsCleanup?.(); } catch {} };
 }

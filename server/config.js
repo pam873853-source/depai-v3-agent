@@ -17,6 +17,8 @@ const config = {
   groqKey: env('GROQ_API_KEY', ''),
   // Override only for Groq-compatible gateways or the local test double used by tests/agent.test.js
   groqBase: env('GROQ_BASE_URL', 'https://api.groq.com/openai/v1'),
+  // Built-in admin login (username + password from env only — never committed). Login form accepts this username.
+  admin: { username: env('ADMIN_USERNAME', ''), password: env('ADMIN_PASSWORD', ''), email: env('ADMIN_EMAIL', 'admin@depai.local') },
   executor: {
     url: env('EXECUTOR_URL', ''),
     port: int('EXECUTOR_PORT', 4100),

@@ -7,7 +7,24 @@ const opencode = require('../services/opencode');
 const mailer = require('../services/mailer');
 const { config } = require('../config');
 
+const maintenance = require('../services/maintenance');
+const { openSse } = require('../lib/sse');
+
 const pub = express.Router();
+pub.get('/maintenance', ah(async (_req, res) => res.json(maintenance.publicState(await maintenance.get()))));
+/** Real-time maintenance state (SSE). Pushes instantly on this instance and polls the DB every 3 s for other instances. */
+pub.get('/maintenance/stream', ah(async (req, res) => {
+  const sse = openSse(res);
+  let last = '';
+  const push = (m) => { const p = maintenance.publicState(m); const k = JSON.stringify(p); if (k !== last) { last = k; sse.send('maintenance', p); } };
+  push(await maintenance.get(true));
+  const onChange = (m) => push(m);
+  maintenance.bus.on('change', onChange);
+  const poll = setInterval(() => maintenance.get(true).then(push).catch(() => {}), 3000);
+  // Serverless hosts cap request time; end politely so EventSource reconnects.
+  const stop = setTimeout(() => sse.end(), 240000);
+  res.on('close', () => { clearInterval(poll); clearTimeout(stop); maintenance.bus.off('change', onChange); sse.end(); });
+}));
 pub.get('/health', ah(async (_req, res) => {
   const out = { ok: true, version: '3.0.0', time: new Date().toISOString() };
   try { out.database = await db.health(); } catch (e) { out.ok = false; out.database = { ok: false, error: e.message }; }

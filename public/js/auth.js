@@ -12,6 +12,7 @@ document.title = `${m.title} — DEPAI V3.0`;
 $('title').textContent = m.title; $('subtitle').textContent = m.sub; $('submit').textContent = m.btn; $('links').innerHTML = m.links;
 for (const f of ['fName', 'fEmail', 'fPass', 'fPass2']) $(f).hidden = !m.show.includes(f);
 if (path !== '/login') $('password').autocomplete = 'new-password';
+else { $('email').type = 'text'; $('email').autocomplete = 'username'; document.querySelector('label[for=email]').textContent = 'Email atau username'; }
 window.lucide?.createIcons();
 $('togglePw').addEventListener('click', () => { const p = $('password'); p.type = p.type === 'password' ? 'text' : 'password'; });
 
@@ -27,7 +28,8 @@ const safeNext = () => { const n = qs.get('next') || '/app'; return n.startsWith
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('email').value.trim(); const password = $('password').value; const name = $('name').value.trim();
-  if (m.show.includes('fEmail') && !/^\S+@\S+\.\S+$/.test(email)) return alert('Email tidak valid');
+  if (m.show.includes('fEmail') && path !== '/login' && !/^\S+@\S+\.\S+$/.test(email)) return alert('Email tidak valid');
+  if (path === '/login' && !email) return alert('Isi email atau username');
   if (m.show.includes('fPass') && password.length < 8) return alert('Password minimal 8 karakter');
   if (m.show.includes('fPass2') && password !== $('password2').value) return alert('Konfirmasi password tidak sama');
   if (path === '/register' && !name) return alert('Nama wajib diisi');

@@ -83,6 +83,15 @@ Daftar akun di `/register`. Pengguna pertama otomatis `admin`. Tanpa `RESEND_API
 | OpenCode | Jalankan `opencode serve --port 4096` di mesin yang sama dengan executor, set `OPENCODE_URL`, `OPENCODE_WORKSPACES` (path workspace yang dilihat OpenCode) dan `OPENCODE_PASSWORD` bila server memakai basic auth. Jika tidak tersedia, agent otomatis memakai Groq. |
 | Email (Resend) | `RESEND_API_KEY` dari resend.com/api-keys dan `MAIL_FROM` dengan domain yang sudah diverifikasi di Resend (`onboarding@resend.dev` hanya untuk uji coba ke email akun Resend sendiri) |
 
+## Admin, maintenance & profil
+
+- **Login admin**: isi `ADMIN_USERNAME` dan `ADMIN_PASSWORD` di environment server (Vercel → Settings → Environment Variables, atau `.env`). Di halaman login, ketik username itu di kolom "Email atau username". Akun admin dibuat/disinkronkan otomatis saat login pertama (email `ADMIN_EMAIL`, default `admin@depai.local`). Password di env selalu menjadi sumber kebenaran untuk akun ini. Kredensial **tidak** disimpan di repo karena repo publik.
+- **Admin Panel** (`#/admin`, hanya role admin): statistik, saklar **Mode Maintenance** real-time + pesan, dan manajemen user (ubah role, suspend/aktifkan; suspend langsung mencabut semua sesi).
+- **Maintenance real-time**: status disimpan di `system_settings` dan disiarkan lewat SSE `GET /api/system/maintenance/stream` (fallback polling). Saat aktif, semua API non-admin dibalas `503`, pengguna melihat layar maintenance tanpa reload, dan otomatis kembali normal saat dimatikan. Admin tetap bisa memakai aplikasi (banner kuning).
+- **Profil** (`#/profile`, klik avatar di sidebar): ganti nama, unggah/hapus foto profil (dipotong persegi 256 px di browser), ganti password.
+- **Riwayat chat**: tombol Sematkan, Ganti nama, dan Hapus di setiap item (desktop saat hover, selalu tampil di layar sentuh); chat tersemat tampil di bagian "Disematkan". Drawer mobile juga punya tombol sematkan/hapus.
+- **Komunitas** di sidebar: [GitHub DEPAI](https://github.com/pam873853-source) dan [Saluran WhatsApp](https://whatsapp.com/channel/0029VbEbK4dHgZWWJmXFP52o).
+
 ## Deploy
 
 Mode Agent/Computer/Multi-Agent butuh **Execution Service** (sandbox untuk menulis file & menjalankan perintah). Ada dua cara:

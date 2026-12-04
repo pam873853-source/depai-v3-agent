@@ -1,32 +1,45 @@
-import { get, post, patch, setCsrf } from './api.js';
-import { h, icon, icons, $, toast, fail, ago, THEME_ICON } from './ui.js';
+import { get, post, patch, del, setCsrf } from './api.js';
+import { h, icon, icons, $, toast, fail, ago, THEME_ICON, confirmBox } from './ui.js';
 
 const NAV = [
   ['WORKSPACE', [['chat', 'New Chat', 'message-square-plus'], ['builder', 'Project Builder', 'blocks'], ['projects', 'My Projects', 'folder-kanban']]],
   ['DEVELOPMENT', [['editor', 'Code Editor', 'code-2'], ['terminal', 'Terminal', 'terminal-square'], ['files', 'File Manager', 'folder-tree'], ['zip', 'ZIP Manager', 'file-archive'], ['github', 'GitHub', 'github'], ['opencode', 'OpenCode', 'square-terminal']]],
   ['AI TOOLS', [['models', 'Model Explorer', 'cpu'], ['playground', 'AI Playground', 'flask-conical']]],
-  ['ACCOUNT', [['usage', 'Usage & Analytics', 'bar-chart-3'], ['api', 'API Management', 'key-round'], ['settings', 'Settings', 'settings'], ['help', 'Help Center', 'life-buoy']]],
+  ['ACCOUNT', [['usage', 'Usage & Analytics', 'bar-chart-3'], ['api', 'API Management', 'key-round'], ['profile', 'Profil', 'user-round'], ['settings', 'Settings', 'settings'], ['help', 'Help Center', 'life-buoy']]],
 ];
+const ADMIN_NAV = ['ADMIN', [['admin', 'Admin Panel', 'shield-check']]];
+// Official DEPAI links (open in a new tab).
+const COMMUNITY = [['GitHub DEPAI', 'https://github.com/pam873853-source', 'github'], ['Saluran WhatsApp', 'https://whatsapp.com/channel/0029VbEbK4dHgZWWJmXFP52o', 'message-circle']];
 const ROUTES = {
   chat: ['./views/chat.js', {}],
   editor: ['./views/workspace.js', { mode: 'editor' }], terminal: ['./views/workspace.js', { mode: 'terminal' }], files: ['./views/workspace.js', { mode: 'files' }],
   builder: ['./views/projects.js', { mode: 'builder' }], projects: ['./views/projects.js', { mode: 'list' }],
   zip: ['./views/zip.js', {}], github: ['./views/github.js', {}], opencode: ['./views/opencode.js', {}], models: ['./views/models.js', {}],
   playground: ['./views/playground.js', {}], usage: ['./views/usage.js', {}], api: ['./views/apimgmt.js', {}], settings: ['./views/settings.js', {}], help: ['./views/help.js', {}],
+  profile: ['./views/profile.js', {}], admin: ['./views/admin.js', {}],
 };
 // Chat modes are picked inside the composer (Chat · Web Research · Agent · Computer · Multi-Agent · OpenCode).
 // Old links keep working: #/agent/<projectId> → #/chat?mode=agent&project=<projectId>
 const MODE_REDIRECT = { agent: 'agent', computer: 'computer', 'multi-agent': 'multi', research: 'research', documents: 'chat' };
-const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
+const TITLES = Object.fromEntries([...NAV, ADMIN_NAV].flatMap(([, items]) => items.map(([k, t]) => [k, t])));
 export const app = { user: null, status: null };
 
 function buildSidebar() {
   const nav = $('#sbNav'); nav.innerHTML = '';
-  for (const [group, items] of NAV) {
+  for (const [group, items] of app.user?.role === 'admin' ? [...NAV, ADMIN_NAV] : NAV) {
     nav.append(h('div', { class: 'sb-group' }, h('div', { class: 'sb-gt' }, group),
       ...items.map(([k, label, ic]) => h('a', { class: 'sb-link', href: `#/${k}`, 'data-k': k, title: label }, icon(ic), h('span', {}, label)))));
   }
+  nav.append(h('div', { class: 'sb-group' }, h('div', { class: 'sb-gt' }, 'KOMUNITAS'),
+    ...COMMUNITY.map(([label, url, ic]) => h('a', { class: 'sb-link', href: url, target: '_blank', rel: 'noopener noreferrer', title: label }, icon(ic), h('span', {}, label), icon('arrow-up-right', 'sb-ext')))));
   icons(nav);
+}
+/** Sidebar user block (name, email, avatar). Re-painted after profile edits via the 'depai:user' event. */
+export function paintUser(u) {
+  app.user = { ...app.user, ...u };
+  $('#uName').textContent = app.user.name; $('#uEmail').textContent = app.user.email;
+  const av = $('#uAvatar'); av.innerHTML = '';
+  if (app.user.avatarUrl) av.append(h('img', { src: app.user.avatarUrl, alt: '' })); else av.textContent = (app.user.name || '?').slice(0, 1).toUpperCase();
 }
 /** Mobile drawer: chat history lives here (no extra buttons above the chat). */
 async function loadRecent() {
@@ -36,7 +49,13 @@ async function loadRecent() {
   try {
     const rows = (await get('/api/conversations')).slice(0, 30);
     if (!rows.length) box.append(h('div', { class: 'tiny muted sb-empty' }, 'Belum ada percakapan.'));
-    for (const c of rows) box.append(h('a', { class: 'sb-link', href: `#/chat/${c.id}`, title: c.title }, icon(c.project_id ? 'folder-git-2' : 'message-square'), h('span', {}, c.title || 'Percakapan')));
+    const changed = () => { dispatchEvent(new Event('depai:conversations')); loadRecent(); };
+    for (const c of rows) box.append(h('div', { class: 'sb-rrow' },
+      h('a', { class: 'sb-link', href: `#/chat/${c.id}`, title: c.title }, icon(c.pinned ? 'pin' : c.project_id ? 'folder-git-2' : 'message-square'), h('span', {}, c.title || 'Percakapan')),
+      h('button', { class: 'sb-ra', title: c.pinned ? 'Lepas sematan' : 'Sematkan', 'aria-label': c.pinned ? 'Lepas sematan' : 'Sematkan', onclick: async () => { try { await patch(`/api/conversations/${c.id}`, { pinned: !c.pinned }); toast(c.pinned ? 'Sematan dilepas' : 'Chat disematkan', 'ok'); changed(); } catch (e) { fail(e); } } }, icon(c.pinned ? 'pin-off' : 'pin')),
+      h('button', { class: 'sb-ra danger', title: 'Hapus chat', 'aria-label': 'Hapus chat', onclick: async () => {
+        if (!(await confirmBox('Hapus chat?', `"${c.title}" akan dihapus dari riwayat.`, 'Hapus', true))) return;
+        try { await del(`/api/conversations/${c.id}`); toast('Chat dihapus', 'ok'); if (location.hash.includes(c.id)) location.hash = '#/chat'; changed(); } catch (e) { fail(e); } } }, icon('trash-2'))));
   } catch { box.append(h('div', { class: 'tiny muted sb-empty' }, 'Riwayat tidak dapat dimuat.')); }
   icons(box);
 }
@@ -89,8 +108,9 @@ async function boot() {
   try { me = await get('/api/auth/me'); } catch { location.href = '/login?next=/app'; return; }
   app.user = me.user; setCsrf(me.csrfToken);
   buildSidebar();
-  $('#uName').textContent = me.user.name; $('#uEmail').textContent = me.user.email;
-  const av = $('#uAvatar'); if (me.user.avatarUrl) av.append(h('img', { src: me.user.avatarUrl, alt: '' })); else av.textContent = (me.user.name || '?').slice(0, 1).toUpperCase();
+  paintUser(me.user);
+  window.DepaiMaintenance?.setRole(me.user.role);
+  for (const id of ['#uAvatar', '.u-meta']) { const e = $(id); e.style.cursor = 'pointer'; e.title = 'Atur profil'; e.addEventListener('click', () => { location.hash = '#/profile'; }); }
   $('#logoutBtn').addEventListener('click', async () => { try { await post('/api/auth/logout'); } finally { location.href = '/login'; } });
   const shell = $('#shell');
   if (localStorage.getItem('depai.sb') === 'collapsed') shell.classList.add('collapsed'); // UI preference only, not auth

@@ -24,6 +24,31 @@ async function createSession(req, res, user) {
   res.cookie(COOKIE, token, cookieOpts());
   return csrf;
 }
+/**
+ * Built-in admin (ADMIN_USERNAME / ADMIN_PASSWORD from env). Logging in with that username creates or syncs a normal
+ * users row with role=admin, so sessions, CSRF, lockout and audit work exactly like any other account.
+ */
+const isAdminUsername = (login) => !!(config.admin.username && config.admin.password) && login.toLowerCase() === config.admin.username.trim().toLowerCase();
+async function ensureAdminUser() {
+  const { username, password, email } = config.admin;
+  let u = await db.one('SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL', [email.toLowerCase()]);
+  if (!u) {
+    const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    u = await db.tx(async (t) => {
+      const x = await t.one(`INSERT INTO users (email, name, password_hash, role, email_verified_at) VALUES ($1,$2,$3,'admin',now()) RETURNING *`, [email.toLowerCase(), username.slice(0, 120), hash]);
+      const plan = await t.one(`SELECT id FROM pricing_plans WHERE slug='free'`);
+      if (plan) await t.query(`INSERT INTO subscriptions (user_id, plan_id, status) VALUES ($1,$2,'active')`, [x.id, plan.id]);
+      return x;
+    });
+  } else {
+    // env is the source of truth for the admin password & role
+    const same = await bcrypt.compare(password, u.password_hash);
+    if (!same || u.role !== 'admin' || u.status !== 'active') {
+      u = await db.one(`UPDATE users SET role='admin', status='active', password_hash=$2 WHERE id=$1 RETURNING *`, [u.id, same ? u.password_hash : await bcrypt.hash(password, BCRYPT_ROUNDS)]);
+    }
+  }
+  return u;
+}
 const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, avatarUrl: u.avatar_url ?? u.avatarUrl ?? null });
 
 r.post('/register', authLimiter, ah(async (req, res) => {
@@ -47,8 +72,8 @@ r.post('/register', authLimiter, ah(async (req, res) => {
 
 r.post('/login', authLimiter, ah(async (req, res) => {
   const b = validate(req.body, { email: { type: 'string', required: true, max: 254 }, password: { type: 'string', required: true, max: 200, trim: false } });
-  const user = await db.one('SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL', [b.email.toLowerCase()]);
-  const fail = async () => { await audit(req, 'auth.login_failed', { details: { email: b.email.toLowerCase() } }); throw new HttpError(401, 'Email atau password salah'); };
+  const user = isAdminUsername(b.email) ? await ensureAdminUser() : await db.one('SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL', [b.email.toLowerCase()]);
+  const fail = async () => { await audit(req, 'auth.login_failed', { details: { email: b.email.toLowerCase() } }); throw new HttpError(401, 'Email/username atau password salah'); };
   if (!user) { await bcrypt.compare(b.password, dummyHash()); return fail(); }
   if (user.locked_until && new Date(user.locked_until) > new Date()) throw new HttpError(423, 'Akun dikunci sementara karena terlalu banyak percobaan login. Coba lagi dalam 15 menit.');
   if (user.status !== 'active') throw new HttpError(403, 'Akun tidak aktif');
@@ -104,8 +129,12 @@ r.post('/reset-password', authLimiter, ah(async (req, res) => {
 
 // ---- authenticated account endpoints ----
 r.patch('/profile', requireAuth, ah(async (req, res) => {
-  const b = validate(req.body, { name: { type: 'string', min: 2, max: 120 }, avatarUrl: { type: 'string', max: 500, pattern: /^https:\/\//, message: 'harus URL https' } });
-  const u = await db.one('UPDATE users SET name=COALESCE($2,name), avatar_url=COALESCE($3,avatar_url) WHERE id=$1 RETURNING *', [req.user.id, b.name || null, b.avatarUrl || null]);
+  // avatarUrl: https URL or an uploaded image (data URL, resized client-side, max ~300 KB); removeAvatar clears it.
+  const b = validate(req.body, { name: { type: 'string', min: 2, max: 120 },
+    avatarUrl: { type: 'string', max: 400000, pattern: /^(https:\/\/\S+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/, message: 'harus URL https atau gambar PNG/JPEG/WebP' },
+    removeAvatar: { type: 'boolean' } });
+  const u = await db.one(`UPDATE users SET name=COALESCE($2,name), avatar_url=CASE WHEN $4 THEN NULL ELSE COALESCE($3,avatar_url) END WHERE id=$1 RETURNING *`,
+    [req.user.id, b.name || null, b.avatarUrl || null, b.removeAvatar === true]);
   await audit(req, 'account.profile_update');
   res.json({ user: publicUser(u) });
 }));
