@@ -6,6 +6,8 @@ const { audit } = require('../lib/audit');
 const { encrypt, hint } = require('../lib/crypto');
 const groq = require('../services/groq');
 const { getModels, route, liveCache } = require('../services/models');
+const { openSse } = require('../lib/sse');
+const { rateLimit } = require('../middleware/rateLimit');
 
 const r = express.Router();
 
@@ -122,5 +124,28 @@ r.get('/request-logs', ah(async (req, res) => {
     FROM usage_records WHERE user_id=$1 AND ($2::boolean = false OR success = false) ORDER BY created_at DESC LIMIT 200`, [req.user.id, onlyErrors]));
 }));
 r.get('/rate-limits', (_req, res) => res.json({ chat: { windowMs: 60000, max: 30 }, agent: { windowMs: 60000, max: 10 }, auth: { windowMs: 900000, max: 20 }, api: { windowMs: 60000, max: 300 } }));
+
+// ---- AI Playground: raw, non-persisted completion with full parameter control ----
+r.post('/playground', rateLimit({ windowMs: 60000, max: 30, name: 'playground' }), ah(async (req, res) => {
+  const b = validate(req.body, { model: { type: 'string', required: true, max: 200 }, system: { type: 'string', max: 20000, default: '' }, prompt: { type: 'string', required: true, min: 1, max: 100000 },
+    temperature: { type: 'number', min: 0, max: 2, default: 0.7 }, maxTokens: { type: 'number', min: 16, max: 32768, default: 1024 }, topP: { type: 'number', min: 0, max: 1, default: 1 } });
+  const k = await groq.getGroqKey(req.user.id);
+  const { models } = await getModels(req.user.id, { key: k.key });
+  let model = b.model;
+  let reason = 'Dipilih manual';
+  if (model === 'auto') { const rt = route({ prompt: b.prompt, mode: 'chat', models }); if (!rt) throw new HttpError(400, 'Tidak ada model tersedia'); model = rt.model; reason = rt.reason; }
+  else if (!models.some((m) => m.modelId === model && m.enabled && m.available !== false)) throw new HttpError(400, 'Model tidak tersedia / tidak aktif');
+  const sse = openSse(res); const ac = new AbortController(); res.on('close', () => ac.abort());
+  sse.send('meta', { model, reason });
+  const t0 = Date.now(); let usage = null; let error = null;
+  try {
+    const messages = [...(b.system ? [{ role: 'system', content: b.system }] : []), { role: 'user', content: b.prompt }];
+    const out = await groq.stream(k.key, { model, messages, temperature: b.temperature, max_completion_tokens: b.maxTokens, top_p: b.topP }, { signal: ac.signal, onDelta: (d) => sse.send('delta', { text: d }), onReasoning: (d) => sse.send('reasoning', { text: d }) });
+    usage = out.usage;
+  } catch (e) { error = e.message; sse.send('error', { message: e.message }); }
+  const latencyMs = Date.now() - t0;
+  await groq.recordUsage(req.user.id, { model, endpoint: 'playground', usage, latencyMs, success: !error, error });
+  sse.send('done', { usage, latencyMs }); sse.end();
+}));
 
 module.exports = r;

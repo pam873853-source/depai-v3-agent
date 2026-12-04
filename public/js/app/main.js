@@ -1,0 +1,93 @@
+import { get, post, setCsrf } from './api.js';
+import { h, icon, icons, $, toast, fail, ago } from './ui.js';
+
+const NAV = [
+  ['WORKSPACE', [['chat', 'New Chat', 'message-square-plus'], ['agent', 'AI Agent', 'bot'], ['computer', 'Computer Mode', 'monitor'], ['builder', 'Project Builder', 'blocks'], ['projects', 'My Projects', 'folder-kanban']]],
+  ['DEVELOPMENT', [['editor', 'Code Editor', 'code-2'], ['terminal', 'Terminal', 'terminal-square'], ['files', 'File Manager', 'folder-tree'], ['zip', 'ZIP Manager', 'file-archive'], ['github', 'GitHub', 'github'], ['opencode', 'OpenCode', 'square-terminal']]],
+  ['AI TOOLS', [['models', 'Model Explorer', 'cpu'], ['multi-agent', 'Multi-Agent', 'network'], ['research', 'Web Research', 'globe'], ['documents', 'Document Reader', 'file-text'], ['playground', 'AI Playground', 'flask-conical']]],
+  ['ACCOUNT', [['usage', 'Usage & Analytics', 'bar-chart-3'], ['api', 'API Management', 'key-round'], ['settings', 'Settings', 'settings'], ['help', 'Help Center', 'life-buoy']]],
+];
+const ROUTES = {
+  chat: ['./views/chat.js', { mode: 'chat' }], research: ['./views/chat.js', { mode: 'research' }], documents: ['./views/chat.js', { mode: 'documents' }],
+  agent: ['./views/workspace.js', { mode: 'agent' }], computer: ['./views/workspace.js', { mode: 'computer' }], 'multi-agent': ['./views/workspace.js', { mode: 'multi' }],
+  editor: ['./views/workspace.js', { mode: 'editor' }], terminal: ['./views/workspace.js', { mode: 'terminal' }], files: ['./views/workspace.js', { mode: 'files' }],
+  builder: ['./views/projects.js', { mode: 'builder' }], projects: ['./views/projects.js', { mode: 'list' }],
+  zip: ['./views/zip.js', {}], github: ['./views/github.js', {}], opencode: ['./views/opencode.js', {}], models: ['./views/models.js', {}],
+  playground: ['./views/playground.js', {}], usage: ['./views/usage.js', {}], api: ['./views/apimgmt.js', {}], settings: ['./views/settings.js', {}], help: ['./views/help.js', {}],
+};
+const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t])));
+export const app = { user: null, status: null };
+
+function buildSidebar() {
+  const nav = $('#sbNav'); nav.innerHTML = '';
+  for (const [group, items] of NAV) {
+    nav.append(h('div', { class: 'sb-group' }, h('div', { class: 'sb-gt' }, group),
+      ...items.map(([k, label, ic]) => h('a', { class: 'sb-link', href: `#/${k}`, 'data-k': k, title: label }, icon(ic), h('span', {}, label)))));
+  }
+  icons(nav);
+}
+let cleanup = null; let seq = 0;
+async function route() {
+  const [hashPath, hashQuery = ''] = (location.hash || '#/chat').split('?');
+  const [, key = 'chat', ...rest] = hashPath.split('/');
+  const params = rest.map(decodeURIComponent);
+  const r = ROUTES[key] || ROUTES.chat;
+  document.querySelectorAll('.sb-link, .bottom-nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#/${key}`));
+  $('#pageTitle').textContent = TITLES[key] || 'DEPAI';
+  document.title = `${TITLES[key] || 'DEPAI'} — DEPAI V3.0`;
+  $('#shell').classList.remove('drawer');
+  const my = ++seq;
+  try { cleanup?.(); } catch {}
+  cleanup = null;
+  document.querySelectorAll('.modal-bg').forEach((m) => m.remove()); // modals belong to the previous view
+  const view = $('#view'); view.innerHTML = ''; view.scrollTop = 0;
+  try {
+    const mod = await import(r[0]);
+    if (my !== seq) return;
+    cleanup = (await mod.render(view, { ...r[1], params, key, query: new URLSearchParams(hashQuery) })) || null;
+    icons(view);
+  } catch (e) { console.error(e); view.append(h('div', { class: 'page' }, h('div', { class: 'card pad' }, h('b', {}, 'Gagal memuat halaman: '), e.message))); }
+}
+
+async function refreshStatus() {
+  try {
+    const s = await get('/api/me/status'); app.status = s;
+    const b = $('#sysBadge'); const ok = s.database.ok && s.executor.ok;
+    b.className = `badge ${ok ? 'ok' : 'warn'}`;
+    b.innerHTML = ''; b.append(h('span', { class: `dot ${ok ? 'ok' : 'warn'}` }), ok ? 'Sistem online' : 'Sebagian layanan offline');
+    b.title = `Database: ${s.database.ok ? 'OK' : 'Error'} · Executor: ${s.executor.ok ? s.executor.sandbox : 'offline'} · OpenCode: ${s.opencode.available ? s.opencode.version : 'offline'}`;
+  } catch {}
+}
+async function notifications() {
+  const panel = $('#notifPanel');
+  if (!panel.hidden) { panel.hidden = true; return; }
+  const list = await get('/api/me/notifications').catch(() => []);
+  panel.innerHTML = '';
+  panel.append(h('div', { class: 'row between', style: { padding: '6px 8px' } }, h('b', {}, 'Notifikasi'), h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await post('/api/me/notifications/read-all'); $('#notifDot').hidden = true; panel.hidden = true; } }, 'Tandai dibaca')));
+  if (!list.length) panel.append(h('div', { class: 'empty small' }, 'Belum ada notifikasi'));
+  for (const n of list) panel.append(h('a', { class: `notif-item ${n.read_at ? '' : 'unread'}`, href: n.link || '#', style: { display: 'block', textDecoration: 'none' } }, h('b', {}, n.title), h('div', { class: 'muted' }, n.body || ''), h('div', { class: 'tiny muted' }, ago(n.created_at))));
+  panel.hidden = false;
+}
+
+async function boot() {
+  let me;
+  try { me = await get('/api/auth/me'); } catch { location.href = '/login?next=/app'; return; }
+  app.user = me.user; setCsrf(me.csrfToken);
+  buildSidebar();
+  $('#uName').textContent = me.user.name; $('#uEmail').textContent = me.user.email;
+  const av = $('#uAvatar'); if (me.user.avatarUrl) av.append(h('img', { src: me.user.avatarUrl, alt: '' })); else av.textContent = (me.user.name || '?').slice(0, 1).toUpperCase();
+  $('#logoutBtn').addEventListener('click', async () => { try { await post('/api/auth/logout'); } finally { location.href = '/login'; } });
+  const shell = $('#shell');
+  if (localStorage.getItem('depai.sb') === 'collapsed') shell.classList.add('collapsed'); // UI preference only, not auth
+  $('#sbCollapse').addEventListener('click', () => { shell.classList.toggle('collapsed'); localStorage.setItem('depai.sb', shell.classList.contains('collapsed') ? 'collapsed' : 'open'); });
+  $('#sbOpen').addEventListener('click', () => shell.classList.add('drawer'));
+  $('#sbBackdrop').addEventListener('click', () => shell.classList.remove('drawer'));
+  $('#notifBtn').addEventListener('click', () => notifications().catch(fail));
+  document.addEventListener('click', (e) => { const p = $('#notifPanel'); if (!p.hidden && !p.contains(e.target) && !$('#notifBtn').contains(e.target)) p.hidden = true; });
+  get('/api/me/notifications').then((l) => { $('#notifDot').hidden = !l.some((n) => !n.read_at); }).catch(() => {});
+  icons();
+  addEventListener('hashchange', route);
+  if (!location.hash) history.replaceState(null, '', '#/chat');
+  route(); refreshStatus(); setInterval(refreshStatus, 60000);
+}
+boot();

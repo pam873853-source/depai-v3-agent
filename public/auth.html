@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masuk — DEPAI V3.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css"><link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<style>
+body{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+.side{background:radial-gradient(ellipse at 30% 20%,#1a1a1a,#080808 60%);border-right:1px solid var(--border);padding:40px;display:flex;flex-direction:column;justify-content:space-between}
+.side h2{font-size:38px;letter-spacing:-.03em;line-height:1.1;margin:0 0 12px}
+.form-wrap{display:grid;place-items:center;padding:32px 20px}
+form{width:100%;max-width:380px;display:grid;gap:16px}
+h1{font-size:26px;margin:0;letter-spacing:-.02em}
+.logo{display:flex;gap:10px;align-items:center;font-weight:800;text-decoration:none;letter-spacing:.04em}
+.alert{padding:10px 12px;border-radius:10px;font-size:14px;display:none}.alert.show{display:block}.alert.err{background:#2a1212;border:1px solid #4a1f1f;color:#fecaca}.alert.ok{background:#0f2016;border:1px solid #1f3d2a;color:#bbf7d0}
+.links{display:flex;justify-content:space-between;font-size:14px}.links a{color:var(--muted)}
+.pw{position:relative}.pw button{position:absolute;right:6px;top:4px}
+@media (max-width:860px){body{grid-template-columns:1fr}.side{display:none}}
+</style>
+</head>
+<body>
+<aside class="side">
+  <a href="/" class="logo"><img src="/assets/logo.svg" width="28" height="28" alt="">DEPAI</a>
+  <div><h2>Your AI Agent.<br>Your Computer.<br>Your Creation.</h2><p class="muted">Login untuk melanjutkan ke workspace, project, dan agent milikmu.</p></div>
+  <p class="muted tiny">Sesi disimpan di cookie HTTP-only. Password di-hash dengan bcrypt.</p>
+</aside>
+<div class="form-wrap">
+  <form id="form" novalidate>
+    <a href="/" class="logo" style="margin-bottom:8px"><img src="/assets/logo.svg" width="24" height="24" alt="">DEPAI</a>
+    <div><h1 id="title">Masuk</h1><p class="muted small" id="subtitle" style="margin:6px 0 0"></p></div>
+    <div class="alert" id="alert" role="alert"></div>
+    <div id="fName"><label class="lbl" for="name">Nama</label><input class="input" id="name" name="name" autocomplete="name" maxlength="100"></div>
+    <div id="fEmail"><label class="lbl" for="email">Email</label><input class="input" id="email" name="email" type="email" autocomplete="email" required></div>
+    <div id="fPass"><label class="lbl" for="password">Password</label><div class="pw"><input class="input" id="password" name="password" type="password" autocomplete="current-password" minlength="8" required><button type="button" class="btn btn-ghost btn-sm btn-icon" id="togglePw" aria-label="Tampilkan password"><i data-lucide="eye"></i></button></div></div>
+    <div id="fPass2"><label class="lbl" for="password2">Ulangi password</label><input class="input" id="password2" type="password" autocomplete="new-password" minlength="8"></div>
+    <button class="btn btn-primary" id="submit" type="submit">Masuk</button>
+    <div class="links" id="links"></div>
+  </form>
+</div>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="/js/auth.js" type="module"></script>
+</body>
+</html>

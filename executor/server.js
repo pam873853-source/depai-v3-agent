@@ -84,7 +84,7 @@ function createExecutor({ root, token, sandbox = 'auto', allowlist } = {}) {
   app.all('/ws/:ws/proc/:pid/proxy*', (req, res, next) => {
     let p; try { p = sb.getProcess(W(req), req.params.pid); } catch (e) { return next(e); }
     const target = req.originalUrl.replace(/^\/ws\/[^/]+\/proc\/[^/]+\/proxy/, '') || '/';
-    const up = http.request({ host: '127.0.0.1', port: p.port, method: req.method, path: target, headers: { ...req.headers, host: `127.0.0.1:${p.port}`, authorization: undefined } }, (r) => {
+    const up = http.request({ host: '127.0.0.1', port: p.port, method: req.method, path: target, headers: (() => { const hd = { ...req.headers, host: `127.0.0.1:${p.port}` }; delete hd.authorization; delete hd.cookie; for (const k of Object.keys(hd)) if (hd[k] === undefined || hd[k] === '') delete hd[k]; return hd; })() }, (r) => {
       res.status(r.statusCode); for (const [k, v] of Object.entries(r.headers)) if (v !== undefined) res.setHeader(k, v); r.pipe(res);
     });
     up.on('error', () => res.status(502).json({ error: `Preview server belum siap di port ${p.port}` }));

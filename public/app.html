@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DEPAI V3.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github-dark.min.css">
+<link rel="stylesheet" href="/css/base.css"><link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="shell" id="shell">
+  <aside class="sb" id="sidebar" aria-label="Navigasi utama">
+    <div class="sb-top">
+      <a href="#/chat" class="sb-logo"><img src="/assets/logo.svg" alt="" width="24" height="24"><span class="sb-txt">DEPAI <small>V3.0</small></span></a>
+      <button class="btn btn-ghost btn-icon btn-sm sb-collapse" id="sbCollapse" aria-label="Ciutkan sidebar"><i data-lucide="panel-left-close"></i></button>
+    </div>
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div class="sb-user" id="sbUser">
+      <div class="avatar" id="uAvatar"></div>
+      <div class="sb-txt u-meta"><b id="uName"></b><span id="uEmail" class="muted tiny"></span></div>
+      <button class="btn btn-ghost btn-icon btn-sm sb-txt" id="logoutBtn" aria-label="Logout" title="Logout"><i data-lucide="log-out"></i></button>
+    </div>
+  </aside>
+  <div class="sb-backdrop" id="sbBackdrop"></div>
+  <main class="main">
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon btn-sm mob-only" id="sbOpen" aria-label="Buka menu"><i data-lucide="menu"></i></button>
+      <h1 id="pageTitle">DEPAI</h1>
+      <div class="tb-right">
+        <span class="badge" id="sysBadge" title="Status sistem"><span class="dot"></span>Memeriksa…</span>
+        <button class="btn btn-ghost btn-icon btn-sm" id="notifBtn" aria-label="Notifikasi"><i data-lucide="bell"></i><span class="notif-dot" id="notifDot" hidden></span></button>
+      </div>
+    </header>
+    <div class="view" id="view"></div>
+  </main>
+  <nav class="bottom-nav mob-only" id="bottomNav" aria-label="Navigasi cepat">
+    <a href="#/chat"><i data-lucide="message-square"></i><span>Chat</span></a>
+    <a href="#/agent"><i data-lucide="bot"></i><span>Agent</span></a>
+    <a href="#/computer"><i data-lucide="monitor"></i><span>Computer</span></a>
+    <a href="#/projects"><i data-lucide="folder"></i><span>Projects</span></a>
+    <a href="#/settings"><i data-lucide="settings"></i><span>Settings</span></a>
+  </nav>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="notif-panel card" id="notifPanel" hidden></div>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.6/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.3/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="/js/app/main.js" type="module"></script>
+</body>
+</html>

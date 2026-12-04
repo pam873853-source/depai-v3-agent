@@ -15,7 +15,8 @@ const config = {
   databaseUrl: env('DATABASE_URL', ''),
   databaseSsl: env('DATABASE_SSL', '') === 'true' || /sslmode=require|neon\.tech/.test(env('DATABASE_URL', '')),
   groqKey: env('GROQ_API_KEY', ''),
-  groqBase: 'https://api.groq.com/openai/v1',
+  // Override only for Groq-compatible gateways or the local test double used by tests/agent.test.js
+  groqBase: env('GROQ_BASE_URL', 'https://api.groq.com/openai/v1'),
   executor: {
     url: env('EXECUTOR_URL', ''),
     port: int('EXECUTOR_PORT', 4100),

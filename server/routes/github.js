@@ -205,4 +205,38 @@ r.post('/projects/:projectId/sync', ah(async (req, res) => {
   res.json({ ok: f.exitCode === 0, status: st.stdout.split('\n')[0], error: f.exitCode ? f.stderr : undefined });
 }));
 
+/** Link an existing (template/agent/ZIP) project to an existing repo or a newly created repo. */
+r.post('/projects/:projectId/link', ah(async (req, res) => {
+  const p = await projects.getProject(req.user.id, assertUuid(req.params.projectId));
+  const existing = await db.one('SELECT id FROM github_connections WHERE project_id=$1', [p.id]);
+  if (existing) throw new HttpError(409, 'Project sudah terhubung ke repository');
+  const b = validate(req.body, { repoId: { type: 'string' }, createName: { type: 'string', max: 100 }, private: { type: 'boolean', default: true }, branch: { type: 'string', max: 200 } });
+  const a = await gh.account(req.user.id);
+  let repo;
+  if (b.createName) {
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(b.createName)) throw new HttpError(422, 'Nama repository tidak valid');
+    const created = await gh.gh(a.token, 'POST', '/user/repos', { name: b.createName, private: b.private, auto_init: false, description: p.description || `Dibuat dengan DEPAI V3.0` });
+    repo = await db.one(`INSERT INTO github_repositories (account_id, github_repo_id, full_name, default_branch, is_private, html_url, synced_at) VALUES ($1,$2,$3,$4,$5,$6, now())
+      ON CONFLICT (account_id, github_repo_id) DO UPDATE SET full_name=EXCLUDED.full_name, synced_at=now() RETURNING *`, [a.id, created.id, created.full_name, created.default_branch || 'main', created.private, created.html_url]);
+  } else if (b.repoId) repo = await repoById(req.user.id, b.repoId);
+  else throw new HttpError(422, 'Kirim repoId atau createName');
+  const branch = b.branch || (b.createName ? repo.default_branch : `depai/${new Date().toISOString().slice(0, 10)}-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`);
+  if (!gh.validBranch(branch)) throw new HttpError(422, 'Nama branch tidak valid');
+  const run = async (args, extra) => { const x = await executor.git(p.workspace_id, { args, network: false, ...extra }); if (x.exitCode !== 0) throw new HttpError(500, `git ${args[0]} gagal: ${(x.stderr || x.stdout).slice(-500)}`); return x; };
+  const isRepo = (await executor.git(p.workspace_id, { args: ['rev-parse', '--is-inside-work-tree'], network: false })).exitCode === 0;
+  if (!isRepo) await run(['init']);
+  await executor.git(p.workspace_id, { args: ['remote', 'remove', 'origin'], network: false });
+  await run(['remote', 'add', 'origin', `https://github.com/${repo.full_name}.git`]);
+  if (!b.createName) {
+    // Base our work on the remote default branch history so a PR is possible.
+    const f = await executor.git(p.workspace_id, { args: ['fetch', 'origin', repo.default_branch], token: a.token, timeoutMs: 120000 });
+    if (f.exitCode === 0 && !isRepo) { await run(['reset', '--soft', `origin/${repo.default_branch}`]); }
+  }
+  await run(['checkout', '-B', branch]);
+  await db.query(`INSERT INTO github_connections (project_id, repository_id, branch, base_branch, push_mode) VALUES ($1,$2,$3,$4,'manual')`, [p.id, repo.id, branch, repo.default_branch]);
+  await db.query('UPDATE projects SET github_repo_id=$2 WHERE id=$1', [p.id, repo.id]);
+  await audit(req, 'github.link', { targetType: 'project', targetId: p.id, details: { repo: repo.full_name, branch, created: !!b.createName } });
+  res.status(201).json({ repo: repo.full_name, branch, htmlUrl: repo.html_url });
+}));
+
 module.exports = r;

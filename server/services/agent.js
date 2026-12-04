@@ -45,6 +45,9 @@ async function buildContext({ user, task, project, emit, signal, model }) {
   if (settings && settings.computer_mode === false && task.kind === 'computer') throw Object.assign(new Error('Computer Mode dinonaktifkan di Settings → Agent'), { status: 403 });
   const { models } = await getModels(user.id, { key: keyInfo.key });
   let chosen = model; let routeInfo = null;
+  if ((!chosen || chosen === 'auto') && settings?.auto_model_router === false && settings?.default_model && models.some((m) => m.modelId === settings.default_model && m.enabled && m.supportsTools && m.available !== false)) {
+    chosen = settings.default_model; routeInfo = { model: chosen, reason: 'Default model (Auto Router dimatikan di Settings)' };
+  }
   if (!chosen || chosen === 'auto') {
     routeInfo = route({ prompt: task.prompt, mode: 'agent', models, needTools: true });
     if (!routeInfo) throw Object.assign(new Error('Tidak ada model dengan dukungan tool calling yang tersedia'), { status: 400 });
@@ -54,7 +57,7 @@ async function buildContext({ user, task, project, emit, signal, model }) {
     if (m && !m.supportsTools) throw Object.assign(new Error(`Model ${chosen} tidak mendukung tool calling; pilih model lain untuk agent`), { status: 400 });
   }
   return {
-    userId: user.id, taskId: task.id, project, perms, settings, models, groqKey: keyInfo.key, model: chosen, routeInfo,
+    user, userId: user.id, taskId: task.id, project, perms, settings, models, groqKey: keyInfo.key, model: chosen, routeInfo,
     emit, signal, changes: { created: new Set(), modified: new Set(), deleted: new Set() }, errors: 0, testStatus: 'not_run',
     maxFileChars: settings?.context_settings?.maxFileChars || 60000,
   };
@@ -134,9 +137,32 @@ async function finalize(ctx, task, { text, status }) {
     created: [...ctx.changes.created], modified: [...ctx.changes.modified], deleted: [...ctx.changes.deleted],
     errors: ctx.errors, testStatus: ctx.testStatus, tree, version: version?.version || null, summary: text,
     downloadUrl: `/api/projects/${ctx.project.id}/export`, model: ctx.model, routeReason: ctx.routeInfo?.reason || null,
+    github: null,
   };
+  if (status === 'completed') summary.github = await maybeAutoPush(ctx, task).catch((e) => ({ pushed: false, error: e.message }));
   await db.query(`UPDATE agent_tasks SET status=$2, summary=$3, finished_at=now() WHERE id=$1 AND status <> 'cancelled'`, [task.id, status, summary]);
   return summary;
+}
+
+/** Auto Push: only when the project's connection has push_mode=auto_push (explicitly enabled by the user), git_push permission on, never to the default branch. */
+async function maybeAutoPush(ctx, task) {
+  const c = await db.one(`SELECT gc.*, gr.full_name, gr.default_branch FROM github_connections gc JOIN github_repositories gr ON gr.id=gc.repository_id WHERE gc.project_id=$1`, [ctx.project.id]);
+  if (!c) return null;
+  if (c.push_mode !== 'auto_push') return { pushed: false, repo: c.full_name, branch: c.branch, mode: c.push_mode };
+  if (c.branch === c.default_branch) return { pushed: false, repo: c.full_name, branch: c.branch, error: 'Auto Push tidak diizinkan ke branch utama' };
+  const perms = await getPermissions(ctx.user.id);
+  if (!perms.git_push?.enabled || perms.git_push.level === 'disabled') return { pushed: false, repo: c.full_name, branch: c.branch, error: 'Git Push dinonaktifkan di Settings' };
+  const gh = require('./github');
+  const a = await gh.account(ctx.user.id);
+  const g = (args, extra = {}) => executor.git(ctx.project.workspace_id, { args, network: false, ...extra });
+  await g(['add', '-A']);
+  const cm = await g(['commit', '-m', `DEPAI Agent: ${task.prompt.slice(0, 100)}`], { authorName: ctx.user.name || 'DEPAI Agent', authorEmail: ctx.user.email });
+  if (cm.exitCode !== 0 && !/nothing to commit/.test(cm.stdout)) return { pushed: false, repo: c.full_name, branch: c.branch, error: cm.stderr || cm.stdout };
+  const ps = await executor.git(ctx.project.workspace_id, { args: ['push', '-u', 'origin', `HEAD:refs/heads/${c.branch}`], token: a.token, timeoutMs: 180000 });
+  if (ps.exitCode !== 0) return { pushed: false, repo: c.full_name, branch: c.branch, error: ps.stderr.slice(-500) };
+  await db.query('UPDATE github_connections SET last_synced_at=now() WHERE id=$1', [c.id]);
+  ctx.emit('log', { level: 'info', text: `Auto Push → ${c.full_name}@${c.branch}` });
+  return { pushed: true, repo: c.full_name, branch: c.branch };
 }
 
 /** Single-agent coding task (AI Agent / Computer Mode). */

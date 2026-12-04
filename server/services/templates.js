@@ -53,7 +53,7 @@ const T = {
       'package.json': JSON.stringify({ name: slug(n), version: '1.0.0', private: true, main: 'src/index.js', scripts: { start: 'node src/index.js', dev: 'node --watch src/index.js', test: 'node --test' }, dependencies: { express: '^4.19.2' } }, null, 2) + '\n',
       'src/app.js': `const express = require('express');\nconst app = express();\napp.use(express.json());\nconst items = [];\napp.get('/api/health', (_req, res) => res.json({ ok: true }));\napp.get('/api/items', (_req, res) => res.json(items));\napp.post('/api/items', (req, res) => {\n  if (!req.body || typeof req.body.name !== 'string' || !req.body.name.trim()) return res.status(422).json({ error: 'name wajib diisi' });\n  const item = { id: items.length + 1, name: req.body.name.trim() };\n  items.push(item);\n  res.status(201).json(item);\n});\nmodule.exports = app;\n`,
       'src/index.js': `const app = require('./app');\nconst PORT = process.env.PORT || 3000;\napp.listen(PORT, () => console.log('API listening on ' + PORT));\n`,
-      'test/app.test.js': `const test = require('node:test');\nconst assert = require('node:assert');\nconst app = require('../src/app');\ntest('POST and GET items', async () => {\n  const srv = app.listen(0); const base = 'http://127.0.0.1:' + srv.address().port;\n  const c = await fetch(base + '/api/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'a' }) });\n  assert.strictEqual(c.status, 201);\n  const l = await (await fetch(base + '/api/items')).json();\n  assert.strictEqual(l.length, 1);\n  srv.close();\n});\n`,
+      'test/app.test.js': `const test = require('node:test');\nconst assert = require('node:assert');\nconst app = require('../src/app');\ntest('POST and GET items', async () => {\n  const srv = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });\n  const base = 'http://127.0.0.1:' + srv.address().port;\n  try {\n    const c = await fetch(base + '/api/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'a' }) });\n    assert.strictEqual(c.status, 201);\n    const l = await (await fetch(base + '/api/items')).json();\n    assert.strictEqual(l.length, 1);\n    const bad = await fetch(base + '/api/items', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });\n    assert.strictEqual(bad.status, 422);\n  } finally { srv.close(); }\n});\n`,
       '.env.example': 'PORT=3000\n',
       'README.md': readme(n, 'npm install\nnpm start\nnpm test', 'REST API Express.js.'), '.gitignore': gitignore,
     }),
@@ -98,6 +98,6 @@ const T = {
 };
 
 module.exports = {
-  list: () => Object.entries(T).map(([id, t]) => ({ id, name: t.name, icon: t.icon, description: t.description })),
+  list: () => Object.entries(T).map(([id, t]) => ({ id, name: t.name, icon: t.icon, description: t.description, files: Object.keys(t.files('x')).length })),
   get: (id) => T[id],
 };

@@ -106,6 +106,9 @@ r.post('/conversations/:id/stream', chatLimiter, ah(async (req, res) => {
   const { models } = await getModels(req.user.id, { key: keyInfo.key });
   const research = conv.mode === 'research';
   let model = b.model; let reason = 'Dipilih manual';
+  if ((!model || model === 'auto') && settings?.auto_model_router === false && settings?.default_model && models.some((m) => m.modelId === settings.default_model && m.enabled && m.available !== false)) {
+    model = settings.default_model; reason = 'Default model (Auto Router dimatikan di Settings)';
+  }
   if (!model || model === 'auto') {
     const rt = route({ prompt: userMsg.content, mode: conv.mode, contextChars, models, needBrowserSearch: research });
     if (!rt) throw new HttpError(400, 'Tidak ada model yang tersedia. Periksa API key dan Model Explorer.');
@@ -114,7 +117,7 @@ r.post('/conversations/:id/stream', chatLimiter, ah(async (req, res) => {
   const meta = models.find((m) => m.modelId === model);
   const system = research
     ? 'You are DEPAI Research. Search the web, then answer accurately in the user\'s language with a Sources list of URLs.'
-    : 'You are DEPAI V3.0, an expert AI assistant and software engineer. Answer in the user\'s language. Use Markdown; put code in fenced code blocks with a language tag.';
+    : `You are DEPAI V3.0, an expert AI assistant and software engineer. Answer in the user's language${settings?.language === 'en' ? ' (default: English)' : ' (default: Bahasa Indonesia)'}. Use Markdown; put code in fenced code blocks with a language tag.`;
 
   // model switching inside the same conversation
   if (conv.current_model !== model) await db.query(`UPDATE conversations SET current_model=$2, model_history = model_history || $3::jsonb WHERE id=$1`, [conv.id, model, JSON.stringify([{ model, at: new Date().toISOString(), reason }])]);

@@ -39,7 +39,7 @@ r.use('/:token', ah(async (req, res, next) => {
 r.all('/:token/proc/:pid*', ah(async (req, res) => {
   const p = req.previewProject;
   const sub = (req.params[0] || '/') + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
-  const up = await executor.proxy(p.workspace_id, req.params.pid, sub.startsWith('/') ? sub : '/' + sub, { method: req.method, headers: { accept: req.get('accept') || '*/*', 'content-type': req.get('content-type') || '' }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : req, duplex: 'half', redirect: 'manual' });
+  const up = await executor.proxy(p.workspace_id, req.params.pid, sub.startsWith('/') ? sub : '/' + sub, { method: req.method, headers: { accept: req.get('accept') || '*/*', ...(req.get('content-type') ? { 'content-type': req.get('content-type') } : {}) }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : req, duplex: 'half', redirect: 'manual' });
   res.status(up.status);
   for (const h of ['content-type', 'location']) { const v = up.headers.get(h); if (v) res.set(h, v); }
   res.send(Buffer.from(await up.arrayBuffer()));

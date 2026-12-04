@@ -55,7 +55,7 @@ function createApp() {
   app.get('/', page('index.html'));
   app.get(['/login', '/register', '/forgot-password', '/reset-password'], (req, res) => (req.user && ['/login', '/register'].includes(req.path) ? res.redirect('/app') : res.sendFile(path.join(PUB, 'auth.html'))));
   app.get(['/app', '/app/*'], (req, res) => (req.user ? res.sendFile(path.join(PUB, 'app.html')) : res.redirect('/login?next=' + encodeURIComponent(req.originalUrl))));
-  app.use(express.static(PUB, { index: false, maxAge: '1h' }));
+  app.use(express.static(PUB, { index: false, setHeaders: (res, file) => res.set('Cache-Control', /\.(svg|png|ico|woff2?)$/.test(file) ? 'public, max-age=86400' : 'no-cache') }));
   app.use(notFound);
   app.use(errorHandler);
   return app;

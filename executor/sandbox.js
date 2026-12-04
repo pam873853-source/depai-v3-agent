@@ -224,10 +224,16 @@ class Sandbox {
   }
   wrap(id, argv, { network = false, memoryMb = 2048, cpuSeconds = 120, cwdRel = '.', env = {} }) {
     const ws = this.wsDir(id);
-    const limits = ['prlimit', `--as=${memoryMb * 1024 * 1024}`, `--cpu=${cpuSeconds}`, `--fsize=${512 * 1024 * 1024}`, '--nofile=1024', '--'];
+    // V8 + WebAssembly (undici/fetch) reserve tens of GB of *virtual* address space with guard pages,
+    // so RLIMIT_AS cannot express a real memory budget. It is kept only as a 64 GB runaway backstop;
+    // the effective budget is the Node heap cap (NODE_OPTIONS) plus the container memory limit
+    // (docker run --memory) for the execution service in production.
+    const asBytes = 64 * 1024 * 1024 * 1024;
+    const limits = ['prlimit', `--as=${asBytes}`, `--cpu=${cpuSeconds}`, `--fsize=${512 * 1024 * 1024}`, '--nofile=1024', '--'];
     const baseEnv = {
       PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', HOME: this.mode === 'bwrap' ? '/workspace/.home' : path.join(ws, '.home'),
       LANG: 'C.UTF-8', TERM: 'xterm-256color', CI: '1', NODE_ENV: 'development', npm_config_update_notifier: 'false', npm_config_fund: 'false', npm_config_audit: 'false',
+      NODE_OPTIONS: `--max-old-space-size=${Math.max(128, Math.floor(memoryMb * 0.75))}`,
       ...pickCaEnv(),
       ...env,
     };
@@ -281,6 +287,7 @@ class Sandbox {
     const argvs = this.parse(cmdline);
     if (argvs.length !== 1) throw new SandboxError(400, 'Proses background harus satu perintah');
     const port = this.allocPort();
+    argvs[0] = argvs[0].map((a) => a.replace(/\$\{?PORT\}?/g, String(port))); // allow `--port $PORT` without a shell
     // Preview servers must share the host network namespace so the executor can reach the port.
     const w = this.wrap(id, argvs[0], { network: true, memoryMb, cpuSeconds, env: { PORT: String(port), HOST: '127.0.0.1', ...env } });
     const child = spawn(w.cmd, w.args, { cwd: w.cwd, env: w.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });

@@ -61,7 +61,8 @@ r.post('/run', agentLimiter, ah(async (req, res) => {
     await db.query(`INSERT INTO messages (conversation_id, role, content, model, metadata) VALUES ($1,'assistant',$2,$3,$4)`,
       [b.conversationId, summary.summary || 'Selesai', summary.model || null, { projectCompleted: summary }]);
   }
-  if (summary) await notify(req.user.id, `Project ${project.name}: ${summary.status}`, `${summary.filesCreated} file dibuat, ${summary.filesModified} diubah, testing: ${summary.testStatus}`, { type: summary.status === 'completed' ? 'success' : 'warning', link: `#/projects/${project.id}` });
+  const ns = summary ? (await db.one('SELECT notifications FROM user_settings WHERE user_id=$1', [req.user.id]))?.notifications : null;
+  if (summary && ns?.agentDone !== false) await notify(req.user.id, `Project ${project.name}: ${summary.status}`, `${summary.filesCreated} file dibuat, ${summary.filesModified} diubah, testing: ${summary.testStatus}`, { type: summary.status === 'completed' ? 'success' : 'warning', link: `/app#/projects/${project.id}` });
   sse.end();
 }));
 
