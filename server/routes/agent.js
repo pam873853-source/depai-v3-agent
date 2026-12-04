@@ -11,10 +11,35 @@ const opencode = require('../services/opencode');
 const groq = require('../services/groq');
 const { getPermissions } = require('../services/permissions');
 const { executor } = require('../services/executorClient');
+const { getModels, route } = require('../services/models');
 const { rateLimit } = require('../middleware/rateLimit');
 
 const r = express.Router();
 const agentLimiter = rateLimit({ windowMs: 60000, max: 10, name: 'agent' });
+const GROQ_VISION_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+async function analyzeImagesForAgent(userId, imgs, userPrompt, signal) {
+  if (!imgs.length) return '';
+  try {
+    const keyInfo = await groq.getGroqKey(userId);
+    const { models } = await getModels(userId, { key: keyInfo.key });
+    const rt = route({ prompt: userPrompt, mode: 'chat', models, needVision: true });
+    if (!rt) return imgs.map((a) => `[Screenshot terlampir: ${a.filename} — model vision tidak tersedia]`).join('\n');
+    const resp = await groq.complete(keyInfo.key, {
+      model: rt.model,
+      temperature: 0.2,
+      max_completion_tokens: 1500,
+      messages: [
+        { role: 'system', content: 'Analyze the attached screenshot(s) accurately for a coding agent. Extract any error messages, stack traces, UI layout issues, filenames, and visible text verbatim.' },
+        { role: 'user', content: [{ type: 'text', text: userPrompt || 'Describe what is shown in these screenshot(s).' }, ...imgs.slice(-5).map((a) => ({ type: 'image_url', image_url: { url: a.data_url } }))] },
+      ],
+    }, signal);
+    const text = resp.choices?.[0]?.message?.content?.trim();
+    return text ? `\n\n--- Analisis Screenshot (${imgs.map((a) => a.filename).join(', ')}) ---\n${text}` : '';
+  } catch (e) {
+    return `\n\n[Screenshot terlampir: ${imgs.map((a) => a.filename).join(', ')} (analisis gagal: ${e.message})]`;
+  }
+}
 
 /**
  * POST /api/agent/run  (SSE)
@@ -25,7 +50,9 @@ r.post('/run', agentLimiter, ah(async (req, res) => {
     prompt: { type: 'string', required: true, min: 1, max: 20000 }, projectId: { type: 'string' }, projectName: { type: 'string', max: 120 },
     conversationId: { type: 'string' }, mode: { type: 'string', enum: ['agent', 'computer', 'multi', 'opencode'], default: 'agent' },
     model: { type: 'string', max: 200, default: 'auto' }, opencodeModel: { type: 'string', max: 200 },
+    attachmentIds: { type: 'array', max: 10, default: [] },
   });
+  const attIds = b.attachmentIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
   let project;
   if (b.projectId) { project = await projects.getProject(req.user.id, assertUuid(b.projectId)); await projects.ensureWorkspace(project); }
   else project = await projects.createProject(req.user.id, { name: b.projectName || b.prompt.replace(/\s+/g, ' ').slice(0, 60), source: 'agent' });
@@ -34,7 +61,8 @@ r.post('/run', agentLimiter, ah(async (req, res) => {
     const c = await db.one('SELECT id FROM conversations WHERE id=$1 AND user_id=$2', [b.conversationId, req.user.id]);
     if (!c) throw new HttpError(404, 'Percakapan tidak ditemukan');
     await db.query('UPDATE conversations SET project_id=$2, updated_at=now() WHERE id=$1', [c.id, project.id]);
-    await db.query(`INSERT INTO messages (conversation_id, role, content, metadata) VALUES ($1,'user',$2,$3)`, [c.id, b.prompt, { mode: b.mode, projectId: project.id }]);
+    const msg = await db.one(`INSERT INTO messages (conversation_id, role, content, metadata) VALUES ($1,'user',$2,$3) RETURNING id`, [c.id, b.prompt, { mode: b.mode, projectId: project.id }]);
+    if (attIds.length) await db.query('UPDATE message_attachments SET message_id=$1 WHERE id = ANY($2::uuid[]) AND user_id=$3 AND message_id IS NULL', [msg.id, attIds, req.user.id]);
   }
   await audit(req, 'agent.run', { targetType: 'project', targetId: project.id, details: { mode: b.mode } });
 
@@ -44,18 +72,31 @@ r.post('/run', agentLimiter, ah(async (req, res) => {
   const emit = (event, data) => sse.send(event, data);
   emit('project', { id: project.id, name: project.name });
 
+  let agentPrompt = b.prompt;
+  if (attIds.length) {
+    const atts = await db.many('SELECT filename, mime_type, text_content, data_url FROM message_attachments WHERE id = ANY($1::uuid[]) AND user_id=$2 ORDER BY created_at', [attIds, req.user.id]);
+    for (const a of atts.filter((x) => !x.data_url && x.text_content)) {
+      agentPrompt += `\n\n--- Attachment: ${a.filename} ---\n${a.text_content.slice(0, 30000)}`;
+    }
+    const imgs = atts.filter((x) => x.data_url && GROQ_VISION_MIMES.has(x.mime_type));
+    if (imgs.length) {
+      emit('log', { level: 'info', text: `Menganalisis ${imgs.length} screenshot dengan model vision…` });
+      agentPrompt += await analyzeImagesForAgent(req.user.id, imgs, b.prompt, ac.signal);
+    }
+  }
+
   let summary = null;
   if (b.mode === 'opencode') {
     const h = await opencode.health();
-    if (h.available) summary = await runOpenCode({ req, project, prompt: b.prompt, ocModel: b.opencodeModel, emit, signal: ac.signal });
+    if (h.available) summary = await runOpenCode({ req, project, prompt: agentPrompt, ocModel: b.opencodeModel, emit, signal: ac.signal });
     else {
       emit('log', { level: 'warn', text: `OpenCode tidak tersedia (${h.error || 'offline'}). Fallback ke DEPAI internal agent (Groq).` });
-      summary = await runCodingTask({ user: req.user, project, prompt: b.prompt, model: b.model, emit, signal: ac.signal, conversationId: b.conversationId });
+      summary = await runCodingTask({ user: req.user, project, prompt: agentPrompt, model: b.model, emit, signal: ac.signal, conversationId: b.conversationId });
     }
   } else if (b.mode === 'multi') {
-    summary = await runMultiAgent({ user: req.user, project, prompt: b.prompt, model: b.model, emit, signal: ac.signal, conversationId: b.conversationId });
+    summary = await runMultiAgent({ user: req.user, project, prompt: agentPrompt, model: b.model, emit, signal: ac.signal, conversationId: b.conversationId });
   } else {
-    summary = await runCodingTask({ user: req.user, project, prompt: b.prompt, model: b.model, emit, signal: ac.signal, conversationId: b.conversationId, kind: b.mode === 'computer' ? 'computer' : 'coding' });
+    summary = await runCodingTask({ user: req.user, project, prompt: agentPrompt, model: b.model, emit, signal: ac.signal, conversationId: b.conversationId, kind: b.mode === 'computer' ? 'computer' : 'coding' });
   }
   if (summary && b.conversationId) {
     await db.query(`INSERT INTO messages (conversation_id, role, content, model, metadata) VALUES ($1,'assistant',$2,$3,$4)`,

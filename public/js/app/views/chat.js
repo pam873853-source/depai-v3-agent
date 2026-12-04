@@ -5,7 +5,43 @@ import { get, post, patch, del, sse, api } from '../api.js';
 import { h, icon, icons, toast, fail, renderMarkdown, confirmBox, prompt, fmtBytes, modal } from '../ui.js';
 import { agentMessage, storedAgentMessage } from './agentflow.js';
 
-const ACCEPT = '.zip,.txt,.js,.ts,.jsx,.tsx,.html,.css,.json,.py,.php,.sql,.md';
+const ACCEPT = '.zip,.txt,.js,.ts,.jsx,.tsx,.html,.css,.json,.py,.php,.sql,.md,.csv,.xml,.yaml,.yml,.log,.svg,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.ico,.tif,.tiff,.heic,.heif,image/*';
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'ico', 'tif', 'tiff', 'heic', 'heif']);
+const DIRECT_VISION_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const isImageAtt = (a) => !!(a?.isImage || IMAGE_EXT.has(String(a?.extension || '').toLowerCase()));
+
+/** Compress/convert oversized screenshots or non-web formats (BMP/AVIF/HEIC) so uploads stay fast and under Vercel/Groq limits. */
+function prepareUploadFile(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const isImg = (file.type && file.type.startsWith('image/') && file.type !== 'image/svg+xml') || IMAGE_EXT.has(ext);
+  if (!isImg) return Promise.resolve(file);
+  if (DIRECT_VISION_MIME.has(file.type) && file.size <= 2.5 * 1024 * 1024) return Promise.resolve(file);
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 2048;
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        c.toBlob((blob) => {
+          URL.revokeObjectURL(url);
+          if (!blob) return resolve(file);
+          const base = (file.name || 'screenshot').replace(/\.[^.]+$/, '') || 'screenshot';
+          resolve(new File([blob], `${base}.jpg`, { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.88);
+      } catch {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
 const MODES = {
   chat: { label: 'Chat', icon: 'message-square', desc: 'Tanya jawab, jelaskan & tulis kode', agent: false,
     title: 'Apa yang ingin kamu bangun hari ini?', sub: 'Pilih mode di kolom chat: Chat biasa, riset web, atau biarkan Agent/Computer langsung mengerjakan project.',
@@ -66,7 +102,7 @@ export async function render(root, { params, query }) {
     }
   }
   const compIn = h('div', { class: 'composer-in' }, execNote, chips, ta, h('div', { class: 'comp-row' },
-    h('button', { class: 'btn btn-ghost btn-sm btn-icon', title: 'Lampirkan file (ZIP, TXT, JS, TS, JSX, TSX, HTML, CSS, JSON, PY, PHP, SQL, MD)', onclick: () => fileIn.click() }, icon('paperclip')),
+    h('button', { class: 'btn btn-ghost btn-sm btn-icon', title: 'Lampirkan file atau screenshot (PNG, JPG, WEBP, GIF, ZIP, kode/teks)', onclick: () => fileIn.click() }, icon('paperclip')),
     h('div', { class: 'mode-wrap' }, modeBtn, modeMenu), projSel, modelSel, h('span', { class: 'grow' }), stopBtn, sendBtn), fileIn);
   const composer = h('div', { class: 'composer' }, compIn);
   const filesBtn = h('button', { class: 'btn btn-sm', title: 'Buka file, editor & terminal project', onclick: () => toggleFiles() }, icon('folder-tree'), h('span', { class: 'hide-sm' }, 'File & Editor'));
@@ -188,10 +224,21 @@ export async function render(root, { params, query }) {
   }
   function userMsg(m) {
     const md = m.metadata?.mode && MODES[m.metadata.mode === 'coding' ? 'agent' : m.metadata.mode];
-    const bubble = h('div', { class: 'bubble' }, m.content);
-    const att = (m.attachments || []).length ? h('div', { class: 'chips', style: { marginTop: '6px' } }, ...m.attachments.map((a) => h('span', { class: 'chip' }, icon(a.extension === 'zip' ? 'file-archive' : 'file'), a.filename))) : null;
-    const el = h('div', { class: 'msg user', 'data-id': m.id || '' }, h('div', { class: 'av' }, 'U'), h('div', { class: 'bd' }, md && md.agent ? h('div', { class: 'tiny muted', style: { marginBottom: '4px' } }, icon(md.icon), ' ', md.label) : null, bubble, att,
-      h('div', { class: 'meta' }, !md?.agent ? h('button', { title: 'Edit prompt', onclick: () => editPrompt(m, el) }, icon('pencil'), 'Edit') : null, h('button', { onclick: () => navigator.clipboard.writeText(m.content).then(() => toast('Tersalin')) }, icon('copy'), 'Copy'))));
+    const bubble = m.content ? h('div', { class: 'bubble' }, m.content) : null;
+    const allAtts = m.attachments || [];
+    const imgAtts = allAtts.filter(isImageAtt);
+    const fileAtts = allAtts.filter((a) => !isImageAtt(a));
+    const imgsEl = imgAtts.length ? h('div', { class: 'msg-imgs' }, ...imgAtts.map((a) => {
+      const src = a.previewUrl || a.url || `/api/attachments/${a.id}`;
+      return h('img', { class: 'msg-img', src, alt: a.filename || 'Screenshot', title: a.filename || 'Lihat gambar',
+        onclick: () => {
+          modal(a.filename || 'Gambar', h('img', { src, alt: a.filename || '', style: { maxWidth: '100%', maxHeight: '72vh', display: 'block', margin: '0 auto', borderRadius: '10px' } }), []);
+          document.querySelector('.modal')?.style.setProperty('max-width', '900px');
+        } });
+    })) : null;
+    const att = fileAtts.length ? h('div', { class: 'chips', style: { marginTop: '6px' } }, ...fileAtts.map((a) => h('span', { class: 'chip' }, icon(a.extension === 'zip' ? 'file-archive' : 'file'), a.filename))) : null;
+    const el = h('div', { class: 'msg user', 'data-id': m.id || '' }, h('div', { class: 'av' }, 'U'), h('div', { class: 'bd' }, md && md.agent ? h('div', { class: 'tiny muted', style: { marginBottom: '4px' } }, icon(md.icon), ' ', md.label) : null, imgsEl, bubble, att,
+      h('div', { class: 'meta' }, !md?.agent && m.content ? h('button', { title: 'Edit prompt', onclick: () => editPrompt(m, el) }, icon('pencil'), 'Edit') : null, m.content ? h('button', { onclick: () => navigator.clipboard.writeText(m.content).then(() => toast('Tersalin')) }, icon('copy'), 'Copy') : null)));
     return el;
   }
   function aiMsg(m = {}) {
@@ -237,17 +284,26 @@ export async function render(root, { params, query }) {
   // ---------- attachments ----------
   function renderChips() {
     chips.innerHTML = '';
-    for (const a of attachments) chips.append(h('span', { class: 'chip' }, icon(a.extension === 'zip' ? 'file-archive' : 'file'), `${a.filename} · ${fmtBytes(a.size)}`,
-      a.project ? h('span', { class: 'tiny muted' }, `→ project ${a.extraction.extracted} file`) : null,
-      h('button', { title: 'Hapus', onclick: () => { attachments = attachments.filter((x) => x !== a); renderChips(); } }, icon('x'))));
+    for (const a of attachments) {
+      const thumb = isImageAtt(a)
+        ? h('img', { class: 'chip-thumb', src: a.previewUrl || a.url || `/api/attachments/${a.id}`, alt: '' })
+        : icon(a.extension === 'zip' ? 'file-archive' : 'file');
+      chips.append(h('span', { class: 'chip' }, thumb, `${a.filename} · ${fmtBytes(a.size)}`,
+        a.project ? h('span', { class: 'tiny muted' }, `→ project ${a.extraction.extracted} file`) : null,
+        h('button', { title: 'Hapus', onclick: () => { attachments = attachments.filter((x) => x !== a); renderChips(); } }, icon('x'))));
+    }
     icons(chips);
   }
   async function upload(files) {
     if (!files.length) return;
-    const fd = new FormData(); for (const f of files) fd.append('files', f);
     const t = h('span', { class: 'chip' }, icon('loader', 'spin'), `Mengunggah ${files.length} file…`); chips.append(t); icons(chips);
     try {
+      const prepared = await Promise.all(files.map(prepareUploadFile));
+      const fd = new FormData();
+      for (const f of prepared) fd.append('files', f, f.name || 'screenshot.png');
       const out = await api('POST', '/api/uploads', fd);
+      t.remove();
+      out.forEach((a, i) => { if (isImageAtt(a) && prepared[i]) a.previewUrl = URL.createObjectURL(prepared[i]); });
       attachments.push(...out); renderChips();
       for (const a of out) {
         if (a.extraction?.skipped?.length) toast(`${a.filename}: ${a.extraction.skipped.length} entri dilewati (keamanan/format)`);
@@ -256,6 +312,13 @@ export async function render(root, { params, query }) {
     } catch (e) { t.remove(); fail(e); }
   }
   fileIn.addEventListener('change', () => { upload([...fileIn.files]); fileIn.value = ''; });
+  ta.addEventListener('paste', (e) => {
+    const items = [...(e.clipboardData?.items || [])];
+    const files = items.filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    if (!e.clipboardData.getData('text/plain')) e.preventDefault();
+    upload(files);
+  });
   for (const ev of ['dragenter', 'dragover']) compIn.addEventListener(ev, (e) => { e.preventDefault(); compIn.classList.add('drag'); });
   for (const ev of ['dragleave', 'drop']) compIn.addEventListener(ev, (e) => { e.preventDefault(); compIn.classList.remove('drag'); });
   compIn.addEventListener('drop', (e) => upload([...e.dataTransfer.files]));
@@ -301,11 +364,11 @@ export async function render(root, { params, query }) {
     } finally { controller = null; busy(false); }
   }
   async function runAgent() {
-    const text = ta.value.trim(); if (!text) return;
     const zip = attachments.find((a) => a.project);
     if (zip) projectId = zip.project.id;
     const others = attachments.filter((a) => !a.project);
-    const promptText = others.length ? `${text}\n\n(Lampiran teks hanya dibaca di mode Chat: ${others.map((a) => a.filename).join(', ')})` : text;
+    const text = ta.value.trim() || (others.length ? 'Analisis lampiran/screenshot ini dan kerjakan sesuai isinya.' : '');
+    if (!text) return;
     const M = MODES[mode];
     try {
       await ensureConv(text.slice(0, 60));
@@ -319,7 +382,7 @@ export async function render(root, { params, query }) {
         onTask: (id) => { taskId = id; } });
       msgsIn.append(live.el); icons(live.el); msgs.scrollTop = msgs.scrollHeight;
       controller = new AbortController(); busy(true);
-      await sse('/api/agent/run', { prompt: promptText, projectId: projectId || undefined, conversationId: convId, mode: M.agent, model: modelSel.value }, live.onEvent, { signal: controller.signal })
+      await sse('/api/agent/run', { prompt: text, projectId: projectId || undefined, conversationId: convId, mode: M.agent, model: modelSel.value, attachmentIds: others.map((a) => a.id) }, live.onEvent, { signal: controller.signal })
         .catch((e) => { if (e.name !== 'AbortError') live.fail(e.message); });
       if (wsBody.ws) wsBody.ws.reload();
       loadList().catch(() => {});

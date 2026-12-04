@@ -70,9 +70,18 @@ r.post('/register', authLimiter, ah(async (req, res) => {
   res.status(201).json({ user: publicUser(user), csrfToken: csrf });
 }));
 
+async function findLoginUser(login) {
+  if (isAdminUsername(login)) return ensureAdminUser();
+  const byEmail = await db.one('SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL', [login.toLowerCase()]);
+  if (byEmail || login.includes('@')) return byEmail;
+  // Allow login by display name when it uniquely identifies one active account (matches "Email atau username" UI).
+  const byName = await db.many('SELECT * FROM users WHERE LOWER(name)=LOWER($1) AND deleted_at IS NULL LIMIT 2', [login.trim()]);
+  return byName.length === 1 ? byName[0] : null;
+}
+
 r.post('/login', authLimiter, ah(async (req, res) => {
   const b = validate(req.body, { email: { type: 'string', required: true, max: 254 }, password: { type: 'string', required: true, max: 200, trim: false } });
-  const user = isAdminUsername(b.email) ? await ensureAdminUser() : await db.one('SELECT * FROM users WHERE email=$1 AND deleted_at IS NULL', [b.email.toLowerCase()]);
+  const user = await findLoginUser(b.email);
   const fail = async () => { await audit(req, 'auth.login_failed', { details: { email: b.email.toLowerCase() } }); throw new HttpError(401, 'Email/username atau password salah'); };
   if (!user) { await bcrypt.compare(b.password, dummyHash()); return fail(); }
   if (user.locked_until && new Date(user.locked_until) > new Date()) throw new HttpError(423, 'Akun dikunci sementara karena terlalu banyak percobaan login. Coba lagi dalam 15 menit.');

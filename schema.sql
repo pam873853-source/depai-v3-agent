@@ -260,11 +260,13 @@ CREATE TABLE IF NOT EXISTS message_attachments (
   size_bytes   integer NOT NULL CHECK (size_bytes >= 0),
   extension    text NOT NULL,
   text_content text,
+  data_url     text,
   zip_upload_id uuid,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS message_attachments_message_idx ON message_attachments (message_id);
+ALTER TABLE message_attachments ADD COLUMN IF NOT EXISTS data_url text;
 
 -- 10. AGENT TASKS
 CREATE TABLE IF NOT EXISTS agent_tasks (
@@ -673,6 +675,29 @@ ON CONFLICT (provider_id, model_id) WHERE user_id IS NULL DO NOTHING;
 -- Reasoning duplicate entry: gpt-oss-120b is also the best reasoning model
 UPDATE ai_models SET metadata = metadata || '{"alsoCategories":["reasoning"]}'::jsonb
 WHERE model_id = 'openai/gpt-oss-120b' AND user_id IS NULL;
+
+-- Vision-capable models on Groq (for screenshot / image uploads)
+INSERT INTO ai_models (provider_id, model_id, display_name, category, context_window, max_output_tokens,
+                       supports_tools, supports_parallel_tools, supports_vision, supports_browser_search, is_preview, priority)
+SELECT p.id, m.model_id, m.display_name, m.category::model_category, m.ctx, m.maxout, m.tools, m.ptools, m.vision, m.bsearch, m.preview, m.prio
+FROM ai_providers p,
+(VALUES
+  ('meta-llama/llama-4-scout-17b-16e-instruct',     'Llama 4 Scout 17B Vision',    'general', 131072, 8192, true, true, true, false, false, 15),
+  ('meta-llama/llama-4-maverick-17b-128e-instruct', 'Llama 4 Maverick 17B Vision', 'general', 131072, 8192, true, true, true, false, false, 25)
+) AS m(model_id, display_name, category, ctx, maxout, tools, ptools, vision, bsearch, preview, prio)
+WHERE p.slug = 'groq'
+ON CONFLICT (provider_id, model_id) WHERE user_id IS NULL DO UPDATE SET supports_vision = true;
+
+-- Ensure AyakaSync account has admin role across all deployments/databases
+UPDATE users
+SET role = 'admin', status = 'active'
+WHERE deleted_at IS NULL
+  AND (
+    LOWER(name) = 'ayakasync'
+    OR LOWER(email::text) = 'ayakasync'
+    OR LOWER(split_part(email::text, '@', 1)) = 'ayakasync'
+  )
+  AND (role <> 'admin' OR status <> 'active');
 
 INSERT INTO pricing_plans (slug, name, price_cents, limits, features, sort_order) VALUES
   ('free',  'Free',  0,    '{"requestsPerDay":200,"projects":5,"maxZipMb":25}'::jsonb,  '["Groq multi-model chat","AI Coding Agent","5 projects","ZIP import/export"]'::jsonb, 1),

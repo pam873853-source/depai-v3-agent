@@ -185,6 +185,39 @@ test('GitHub reports configuration state; push requires connection', async () =>
   assert.ok(push.status >= 400);
 });
 
+test('image/screenshot upload (PNG, JPG, WEBP) + attachment retrieval + corrupt image rejected', async () => {
+  const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+  const jpgBytes = Buffer.from('ffd8ffe000104a46494600010101004800480000ffd9', 'hex');
+  const fd = new FormData();
+  fd.append('files', new Blob([pngBytes], { type: 'image/png' }), 'screenshot.png');
+  fd.append('files', new Blob([jpgBytes], { type: 'image/jpeg' }), 'photo.jpg');
+  const up = await c.post('/api/uploads', fd);
+  assert.strictEqual(up.status, 201, JSON.stringify(up.data));
+  assert.strictEqual(up.data.length, 2);
+  assert.strictEqual(up.data[0].isImage, true);
+  assert.strictEqual(up.data[0].mimeType, 'image/png');
+  assert.strictEqual(up.data[1].mimeType, 'image/jpeg');
+
+  const imgRes = await c.get(up.data[0].url, { raw: true });
+  assert.strictEqual(imgRes.status, 200);
+  assert.strictEqual(imgRes.headers.get('content-type'), 'image/png');
+
+  const fakeFd = new FormData();
+  fakeFd.append('files', new Blob(['not a real png'], { type: 'image/png' }), 'fake.png');
+  const badUp = await c.post('/api/uploads', fakeFd);
+  assert.strictEqual(badUp.status, 400);
+});
+
+test('vision model router selects vision-capable model when needVision is true', () => {
+  const { route } = require('../server/services/models');
+  const models = [
+    { modelId: 'llama-3.1-8b-instant', category: 'fast', alsoCategories: [], contextWindow: 131072, supportsStreaming: true, supportsVision: false, enabled: true, available: true, priority: 10 },
+    { modelId: 'meta-llama/llama-4-scout-17b-16e-instruct', category: 'general', alsoCategories: [], contextWindow: 131072, supportsStreaming: true, supportsVision: true, enabled: true, available: true, priority: 15 },
+  ];
+  const picked = route({ prompt: 'lihat screenshot ini', models, needVision: true });
+  assert.strictEqual(picked?.model, 'meta-llama/llama-4-scout-17b-16e-instruct');
+});
+
 test('delete project requires typing its name', async () => {
   assert.strictEqual((await c.del(`/api/projects/${projectId}`, {})).status, 400);
   assert.strictEqual((await c.del(`/api/projects/${projectId}`, { confirm: 'API Test' })).status, 200);

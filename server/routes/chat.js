@@ -15,7 +15,56 @@ const { config } = require('../config');
 const { rateLimit } = require('../middleware/rateLimit');
 
 const r = express.Router();
-const TEXT_EXT = new Set(['.txt', '.js', '.ts', '.jsx', '.tsx', '.html', '.css', '.json', '.py', '.php', '.sql', '.md']);
+const TEXT_EXT = new Set(['.txt', '.js', '.ts', '.jsx', '.tsx', '.html', '.css', '.json', '.py', '.php', '.sql', '.md', '.csv', '.xml', '.yaml', '.yml', '.log', '.svg']);
+const IMAGE_MIME_BY_EXT = new Map([
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.bmp', 'image/bmp'],
+  ['.avif', 'image/avif'],
+  ['.ico', 'image/x-icon'],
+  ['.tif', 'image/tiff'],
+  ['.tiff', 'image/tiff'],
+  ['.heic', 'image/heic'],
+  ['.heif', 'image/heif'],
+]);
+const EXT_BY_MIME = new Map([
+  ['image/png', '.png'],
+  ['image/jpeg', '.jpg'],
+  ['image/webp', '.webp'],
+  ['image/gif', '.gif'],
+  ['image/bmp', '.bmp'],
+  ['image/avif', '.avif'],
+  ['image/x-icon', '.ico'],
+  ['image/tiff', '.tiff'],
+  ['image/heic', '.heic'],
+  ['image/heif', '.heif'],
+]);
+const GROQ_VISION_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const STRICT_RASTER_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
+
+function sniffImageMime(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 6 && buf.slice(0, 6).toString('ascii').startsWith('GIF8')) return 'image/gif';
+  if (buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  if (buf[0] === 0x42 && buf[1] === 0x4d) return 'image/bmp';
+  return null;
+}
+
+function resolveImageUpload(buf, ext, mimetype) {
+  const sniffed = sniffImageMime(buf);
+  if (sniffed) return { mime: sniffed, ext: ext && IMAGE_MIME_BY_EXT.has(ext) ? ext : (EXT_BY_MIME.get(sniffed) || '.png') };
+  if (STRICT_RASTER_EXT.has(ext)) return { invalid: true };
+  if (IMAGE_MIME_BY_EXT.has(ext)) return { mime: IMAGE_MIME_BY_EXT.get(ext), ext };
+  const rawMime = String(mimetype || '').toLowerCase().split(';')[0].trim();
+  if (rawMime.startsWith('image/') && rawMime !== 'image/svg+xml') return { mime: rawMime, ext: EXT_BY_MIME.get(rawMime) || ext || '.png' };
+  return null;
+}
+
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.limits.maxUploadMb * 1024 * 1024, files: 10 } });
 const chatLimiter = rateLimit({ windowMs: 60000, max: 30, name: 'chat' });
 
@@ -39,7 +88,11 @@ r.post('/conversations', ah(async (req, res) => {
 r.get('/conversations/:id', ah(async (req, res) => {
   const c = await getConv(req.user.id, req.params.id);
   const messages = await db.many(`SELECT m.id, m.role, m.content, m.model, m.router_reason, m.metadata, m.created_at, m.prompt_tokens, m.completion_tokens, m.latency_ms,
-      COALESCE(json_agg(json_build_object('id',a.id,'filename',a.filename,'size',a.size_bytes,'extension',a.extension)) FILTER (WHERE a.id IS NOT NULL), '[]') AS attachments
+      COALESCE(json_agg(json_build_object(
+        'id', a.id, 'filename', a.filename, 'size', a.size_bytes, 'extension', a.extension,
+        'mimeType', a.mime_type, 'isImage', (a.data_url IS NOT NULL),
+        'url', CASE WHEN a.data_url IS NOT NULL THEN '/api/attachments/' || a.id::text ELSE NULL END
+      )) FILTER (WHERE a.id IS NOT NULL), '[]') AS attachments
     FROM messages m LEFT JOIN message_attachments a ON a.message_id=m.id
     WHERE m.conversation_id=$1 AND m.deleted_at IS NULL AND m.role IN ('user','assistant') GROUP BY m.id ORDER BY m.created_at`, [c.id]);
   res.json({ ...c, messages });
@@ -86,36 +139,69 @@ r.post('/conversations/:id/stream', chatLimiter, ah(async (req, res) => {
       const ids = b.attachmentIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
       await db.query('UPDATE message_attachments SET message_id=$1 WHERE id = ANY($2::uuid[]) AND user_id=$3 AND message_id IS NULL', [userMsg.id, ids, req.user.id]);
     }
-    if (conv.title === 'New Chat') await db.query('UPDATE conversations SET title=$2 WHERE id=$1', [conv.id, (b.content || 'File upload').replace(/\s+/g, ' ').slice(0, 60)]);
+    if (conv.title === 'New Chat') {
+      const titleBase = b.content?.trim() ? b.content : (b.attachmentIds.length ? 'Screenshot / Lampiran' : 'File upload');
+      await db.query('UPDATE conversations SET title=$2 WHERE id=$1', [conv.id, titleBase.replace(/\s+/g, ' ').slice(0, 60)]);
+    }
   }
 
   // --- build context ---
   const maxHist = settings?.context_settings?.maxHistoryMessages || 30;
   const hist = (await db.many(`SELECT id, role, content FROM messages WHERE conversation_id=$1 AND deleted_at IS NULL AND role IN ('user','assistant') ORDER BY created_at DESC LIMIT $2`, [conv.id, maxHist])).reverse();
-  const atts = await db.many(`SELECT a.message_id, a.filename, a.text_content, a.zip_upload_id FROM message_attachments a JOIN messages m ON m.id=a.message_id
-    WHERE m.conversation_id=$1 AND m.deleted_at IS NULL`, [conv.id]);
+  const atts = await db.many(`SELECT a.id, a.message_id, a.filename, a.mime_type, a.text_content, a.data_url, a.zip_upload_id FROM message_attachments a JOIN messages m ON m.id=a.message_id
+    WHERE m.conversation_id=$1 AND m.deleted_at IS NULL ORDER BY a.created_at`, [conv.id]);
   const maxChars = settings?.context_settings?.maxFileChars || 60000;
   let contextChars = 0;
-  const msgs = hist.map((m) => {
-    let content = m.content;
-    for (const a of atts.filter((x) => x.message_id === m.id)) {
-      const t = (a.text_content || '').slice(0, maxChars); contextChars += t.length;
-      content += `\n\n--- Attachment: ${a.filename} ---\n${t}`;
+  for (const m of hist) {
+    for (const a of atts.filter((x) => x.message_id === m.id && !x.data_url)) {
+      contextChars += Math.min((a.text_content || '').length, maxChars);
     }
-    return { role: m.role, content };
-  });
+  }
+  const currentImgAtts = atts.filter((a) => a.message_id === userMsg.id && a.data_url && GROQ_VISION_MIMES.has(a.mime_type));
+  const allVisionImgs = atts.filter((a) => a.data_url && GROQ_VISION_MIMES.has(a.mime_type));
+  const hasCurrentImages = currentImgAtts.length > 0;
+
   const { models } = await getModels(req.user.id, { key: keyInfo.key });
   const research = b.mode ? b.mode === 'research' : conv.mode === 'research';
   let model = b.model; let reason = 'Dipilih manual';
-  if ((!model || model === 'auto') && settings?.auto_model_router === false && settings?.default_model && models.some((m) => m.modelId === settings.default_model && m.enabled && m.available !== false)) {
-    model = settings.default_model; reason = 'Default model (Auto Router dimatikan di Settings)';
+  if ((!model || model === 'auto') && settings?.auto_model_router === false && settings?.default_model) {
+    const def = models.find((m) => m.modelId === settings.default_model && m.enabled && m.available !== false);
+    if (def && (!hasCurrentImages || def.supportsVision)) {
+      model = settings.default_model; reason = 'Default model (Auto Router dimatikan di Settings)';
+    }
   }
   if (!model || model === 'auto') {
-    const rt = route({ prompt: userMsg.content, mode: research ? 'research' : conv.mode, contextChars, models, needBrowserSearch: research });
-    if (!rt) throw new HttpError(400, 'Tidak ada model yang tersedia. Periksa API key dan Model Explorer.');
+    const rt = route({ prompt: userMsg.content, mode: research ? 'research' : conv.mode, contextChars, models, needBrowserSearch: research && !hasCurrentImages, needVision: hasCurrentImages });
+    if (!rt) throw new HttpError(400, hasCurrentImages ? 'Tidak ada model vision yang tersedia. Aktifkan Llama 4 Scout Vision di Model Explorer.' : 'Tidak ada model yang tersedia. Periksa API key dan Model Explorer.');
     model = rt.model; reason = rt.reason;
+  } else if (hasCurrentImages) {
+    const chosen = models.find((m) => m.modelId === model);
+    if (chosen && !chosen.supportsVision) {
+      const rt = route({ prompt: userMsg.content, mode: 'chat', contextChars, models, needVision: true });
+      if (!rt) throw new HttpError(400, `Model ${model} tidak mendukung gambar/screenshot dan tidak ada model vision tersedia.`);
+      model = rt.model; reason = `Dialihkan ke model vision (${rt.model}) untuk membaca gambar`;
+    }
   }
   const meta = models.find((m) => m.modelId === model);
+  // Groq vision models accept up to 5 images per request (keep the newest 5).
+  const includedImageIds = meta?.supportsVision ? new Set(allVisionImgs.slice(-5).map((a) => a.id)) : new Set();
+  const msgs = hist.map((m) => {
+    let textContent = m.content;
+    const imgParts = [];
+    for (const a of atts.filter((x) => x.message_id === m.id)) {
+      if (a.data_url) {
+        if (includedImageIds.has(a.id)) imgParts.push({ type: 'image_url', image_url: { url: a.data_url } });
+        else textContent += `\n\n[Gambar terlampir: ${a.filename}]`;
+      } else {
+        const t = (a.text_content || '').slice(0, maxChars);
+        textContent += `\n\n--- Attachment: ${a.filename} ---\n${t}`;
+      }
+    }
+    if (imgParts.length) {
+      return { role: m.role, content: [{ type: 'text', text: textContent.trim() ? textContent : 'Tolong analisis gambar/screenshot ini.' }, ...imgParts] };
+    }
+    return { role: m.role, content: textContent };
+  });
   const system = research
     ? 'You are DEPAI Research. Search the web, then answer accurately in the user\'s language with a Sources list of URLs.'
     : `You are DEPAI V3.0, an expert AI assistant and software engineer. Answer in the user's language${settings?.language === 'en' ? ' (default: English)' : ' (default: Bahasa Indonesia)'}. Use Markdown; put code in fenced code blocks with a language tag.`;
@@ -147,30 +233,54 @@ r.post('/conversations/:id/stream', chatLimiter, ah(async (req, res) => {
   sse.end();
 }));
 
-/** Upload attachments (text/code files and ZIP projects). */
+/** Upload attachments (images/screenshots, text/code files, and ZIP projects). */
 r.post('/uploads', upload.array('files', 10), ah(async (req, res) => {
   if (!req.files?.length) throw new HttpError(400, 'Tidak ada file');
   const out = [];
   for (const f of req.files) {
-    const filename = path.basename(f.originalname).replace(/[^\w.\- ()]/g, '_').slice(0, 200);
-    const ext = path.extname(filename).toLowerCase();
+    const rawName = path.basename(f.originalname || 'file').replace(/[^\w.\- ()]/g, '_').slice(0, 200) || 'file';
+    const ext = path.extname(rawName).toLowerCase();
     if (ext === '.zip') {
-      if (f.buffer.slice(0, 2).toString('hex') !== '504b') throw new HttpError(400, `${filename} bukan file ZIP valid`);
-      const result = await importZipAsProject(req, f.buffer, filename, req.body.projectId);
+      if (f.buffer.slice(0, 2).toString('hex') !== '504b') throw new HttpError(400, `${rawName} bukan file ZIP valid`);
+      const result = await importZipAsProject(req, f.buffer, rawName, req.body.projectId);
       const att = await db.one(`INSERT INTO message_attachments (user_id, filename, mime_type, size_bytes, extension, text_content, zip_upload_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [req.user.id, filename, 'application/zip', f.size, 'zip', result.contextText, result.zipUploadId]);
-      out.push({ id: att.id, filename, size: f.size, extension: 'zip', project: result.project, extraction: result.extraction });
+        [req.user.id, rawName, 'application/zip', f.size, 'zip', result.contextText, result.zipUploadId]);
+      out.push({ id: att.id, filename: rawName, size: f.size, extension: 'zip', project: result.project, extraction: result.extraction });
     } else if (TEXT_EXT.has(ext)) {
       const text = f.buffer.toString('utf8');
-      if (text.includes('\u0000')) throw new HttpError(400, `${filename} terdeteksi sebagai file biner`);
+      if (text.includes('\u0000')) throw new HttpError(400, `${rawName} terdeteksi sebagai file biner`);
       const att = await db.one(`INSERT INTO message_attachments (user_id, filename, mime_type, size_bytes, extension, text_content) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [req.user.id, filename, f.mimetype, f.size, ext.slice(1), text.slice(0, 500000)]);
-      out.push({ id: att.id, filename, size: f.size, extension: ext.slice(1) });
+        [req.user.id, rawName, f.mimetype, f.size, ext.slice(1), text.slice(0, 500000)]);
+      out.push({ id: att.id, filename: rawName, size: f.size, extension: ext.slice(1) });
     } else {
-      throw new HttpError(415, `Format ${ext || '(tanpa ekstensi)'} tidak didukung. Didukung: ZIP, ${[...TEXT_EXT].join(', ')}`);
+      const img = resolveImageUpload(f.buffer, ext, f.mimetype);
+      if (img?.invalid) throw new HttpError(400, `${rawName} bukan file gambar yang valid`);
+      if (img) {
+        const finalExt = img.ext || '.png';
+        const finalName = ext ? rawName : `${rawName}${finalExt}`;
+        const dataUrl = `data:${img.mime};base64,${f.buffer.toString('base64')}`;
+        const att = await db.one(
+          `INSERT INTO message_attachments (user_id, filename, mime_type, size_bytes, extension, data_url) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [req.user.id, finalName, img.mime, f.size, finalExt.slice(1), dataUrl]
+        );
+        out.push({ id: att.id, filename: finalName, size: f.size, extension: finalExt.slice(1), mimeType: img.mime, isImage: true, url: `/api/attachments/${att.id}` });
+      } else {
+        throw new HttpError(415, `Format ${ext || '(tanpa ekstensi)'} tidak didukung. Didukung: Gambar (PNG, JPG, WEBP, GIF, BMP, AVIF, HEIC, SVG), ZIP, ${[...TEXT_EXT].join(', ')}`);
+      }
     }
   }
   res.status(201).json(out);
+}));
+
+/** Serve an uploaded image attachment (authenticated owner only). */
+r.get('/attachments/:id', ah(async (req, res) => {
+  assertUuid(req.params.id);
+  const att = await db.one('SELECT mime_type, data_url FROM message_attachments WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
+  if (!att || !att.data_url) throw new HttpError(404, 'Lampiran gambar tidak ditemukan');
+  const m = /^data:([^;]+);base64,(.+)$/.exec(att.data_url);
+  if (!m) throw new HttpError(404, 'Format gambar tidak valid');
+  res.set({ 'Content-Type': att.mime_type || m[1], 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(Buffer.from(m[2], 'base64'));
 }));
 
 async function importZipAsProject(req, buffer, filename, projectId) {

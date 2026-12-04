@@ -36,7 +36,9 @@ function buildSidebar() {
 }
 /** Sidebar user block (name, email, avatar). Re-painted after profile edits via the 'depai:user' event. */
 export function paintUser(u) {
+  const prevRole = app.user?.role;
   app.user = { ...app.user, ...u };
+  if (u.role && u.role !== prevRole) buildSidebar();
   $('#uName').textContent = app.user.name; $('#uEmail').textContent = app.user.email;
   const av = $('#uAvatar'); av.innerHTML = '';
   if (app.user.avatarUrl) av.append(h('img', { src: app.user.avatarUrl, alt: '' })); else av.textContent = (app.user.name || '?').slice(0, 1).toUpperCase();

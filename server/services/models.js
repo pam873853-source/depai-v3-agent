@@ -39,12 +39,13 @@ const RULES = [
  * Auto Model Router — picks a model per task type, honoring capability requirements
  * (tools for agent mode, context size for big files) and live availability.
  */
-function route({ prompt = '', mode = 'chat', contextChars = 0, models, needTools = false, needBrowserSearch = false }) {
+function route({ prompt = '', mode = 'chat', contextChars = 0, models, needTools = false, needBrowserSearch = false, needVision = false }) {
   const usable = models.filter((m) => m.enabled && m.available !== false && m.supportsStreaming !== false
-    && (!needTools || m.supportsTools) && (!needBrowserSearch || m.supportsBrowserSearch));
+    && (!needTools || m.supportsTools) && (!needBrowserSearch || m.supportsBrowserSearch) && (!needVision || m.supportsVision));
   const estTokens = Math.ceil((contextChars + prompt.length) / 3.5);
   let category = 'fast'; let reason = 'Pertanyaan umum singkat → model cepat';
-  if (needBrowserSearch) { category = 'reasoning'; reason = 'Web research → model dengan browser search'; }
+  if (needVision) { category = 'general'; reason = 'Gambar / screenshot terdeteksi → model vision'; }
+  else if (needBrowserSearch) { category = 'reasoning'; reason = 'Web research → model dengan browser search'; }
   else if (estTokens > 100000) { category = 'long_context'; reason = `Konteks besar (~${estTokens} token) → model long context`; }
   else if (mode === 'agent' || mode === 'computer') { category = 'coding'; reason = 'Mode agent → model coding dengan tool calling'; }
   else {
@@ -53,7 +54,9 @@ function route({ prompt = '', mode = 'chat', contextChars = 0, models, needTools
   }
   const fits = (m) => m.contextWindow >= estTokens + 2000;
   const inCat = (c) => usable.filter((m) => (m.category === c || m.alsoCategories.includes(c)) && fits(m)).sort((a, b) => a.priority - b.priority);
-  const order = { coding: ['coding', 'reasoning', 'general'], reasoning: ['reasoning', 'coding', 'general'], fast: ['fast', 'general'], general: ['general', 'fast'], long_context: ['long_context', 'general', 'coding'] }[category];
+  const order = needVision
+    ? ['general', 'coding', 'reasoning', 'fast', 'long_context']
+    : { coding: ['coding', 'reasoning', 'general'], reasoning: ['reasoning', 'coding', 'general'], fast: ['fast', 'general'], general: ['general', 'fast'], long_context: ['long_context', 'general', 'coding'] }[category];
   for (const c of order) { const pick = inCat(c)[0]; if (pick) return { model: pick.modelId, category, reason: c === category ? reason : `${reason} (fallback ke kategori ${c})` }; }
   const any = usable.filter(fits).sort((a, b) => a.priority - b.priority)[0];
   if (any) return { model: any.modelId, category, reason: reason + ' (fallback ke model tersedia)' };

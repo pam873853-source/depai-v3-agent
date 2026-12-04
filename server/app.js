@@ -56,8 +56,18 @@ function createApp() {
   const page = (f) => (_req, res) => res.sendFile(path.join(PUB, f));
   app.get('/', page('index.html'));
   app.get(['/login', '/register', '/forgot-password', '/reset-password'], (req, res) => (req.user && ['/login', '/register'].includes(req.path) ? res.redirect('/app') : res.sendFile(path.join(PUB, 'auth.html'))));
-  app.get(['/app', '/app/*'], (req, res) => (req.user ? res.sendFile(path.join(PUB, 'app.html')) : res.redirect('/login?next=' + encodeURIComponent(req.originalUrl))));
-  app.use(express.static(PUB, { index: false, setHeaders: (res, file) => res.set('Cache-Control', /\.(svg|png|ico|woff2?)$/.test(file) ? 'public, max-age=86400' : 'no-cache') }));
+  app.get(['/app', '/app/*'], (req, res) => {
+    if (!req.user) return res.redirect('/login?next=' + encodeURIComponent(req.originalUrl));
+    res.set({ 'Cache-Control': 'no-store, no-cache, must-revalidate', 'CDN-Cache-Control': 'no-store' });
+    return res.sendFile(path.join(PUB, 'app.html'));
+  });
+  app.use(express.static(PUB, {
+    index: false,
+    setHeaders: (res, file) => {
+      if (/\.(svg|png|ico|woff2?)$/.test(file)) res.set('Cache-Control', 'public, max-age=86400');
+      else res.set({ 'Cache-Control': 'no-cache, must-revalidate', 'CDN-Cache-Control': 'no-store' });
+    },
+  }));
   app.use(notFound);
   app.use(errorHandler);
   return app;

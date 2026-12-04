@@ -35,7 +35,8 @@ async function addModel(id) {
   const cat = h('select', { class: 'input' }, ...Object.entries(CATS).map(([v, l]) => h('option', { value: v }, l)));
   const ctx = h('input', { class: 'input', type: 'number', value: 131072 }); const out = h('input', { class: 'input', type: 'number', value: 8192 });
   const tools = h('input', { type: 'checkbox' });
-  const ok = await modal(`Tambah ${id}`, h('div', { class: 'col' }, h('label', { class: 'lbl' }, 'Kategori'), cat, h('label', { class: 'lbl' }, 'Context window (lihat docs Groq)'), ctx, h('label', { class: 'lbl' }, 'Max output tokens'), out, h('label', { class: 'row small' }, tools, 'Mendukung tool use')), [{ label: 'Tambah', primary: true, value: () => true }]);
+  const vision = h('input', { type: 'checkbox', checked: /vision|scout|maverick|llava/i.test(id) });
+  const ok = await modal(`Tambah ${id}`, h('div', { class: 'col' }, h('label', { class: 'lbl' }, 'Kategori'), cat, h('label', { class: 'lbl' }, 'Context window (lihat docs Groq)'), ctx, h('label', { class: 'lbl' }, 'Max output tokens'), out, h('label', { class: 'row small' }, tools, 'Mendukung tool use'), h('label', { class: 'row small' }, vision, 'Mendukung vision (gambar / screenshot)')), [{ label: 'Tambah', primary: true, value: () => true }]);
   if (!ok) return;
-  try { await post('/api/manage/models', { modelId: id, category: cat.value, contextWindow: Number(ctx.value), maxOutputTokens: Number(out.value), supportsTools: tools.checked }); toast('Model ditambahkan', 'ok'); location.reload(); } catch (e) { fail(e); }
+  try { await post('/api/manage/models', { modelId: id, category: cat.value, contextWindow: Number(ctx.value), maxOutputTokens: Number(out.value), supportsTools: tools.checked, supportsVision: vision.checked }); toast('Model ditambahkan', 'ok'); location.reload(); } catch (e) { fail(e); }
 }
