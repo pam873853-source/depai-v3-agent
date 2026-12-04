@@ -33,7 +33,7 @@ const config = {
   github: {
     clientId: env('GITHUB_CLIENT_ID', ''),
     clientSecret: env('GITHUB_CLIENT_SECRET', ''),
-    callbackUrl: env('GITHUB_CALLBACK_URL', 'http://localhost:3000/api/github/callback'),
+    callbackUrl: env('GITHUB_CALLBACK_URL', ''), // empty → derived from APP_URL / current domain
   },
   resend: { apiKey: env('RESEND_API_KEY', ''), baseUrl: env('RESEND_BASE_URL', 'https://api.resend.com') },
   // Must use a domain verified in Resend (onboarding@resend.dev only delivers to your own Resend account email).

@@ -9,6 +9,7 @@ const projects = require('../services/projects');
 const { executor } = require('../services/executorClient');
 const { getPermissions } = require('../services/permissions');
 const { config } = require('../config');
+const { githubCallbackUrl, isLocal, requestBase } = require('../lib/publicUrl');
 
 const r = express.Router();
 const STATE_COOKIE = 'depai_gh_state';
@@ -16,23 +17,33 @@ const STATE_COOKIE = 'depai_gh_state';
 // ---------- OAuth ----------
 r.get('/status', ah(async (req, res) => {
   const a = await db.one('SELECT login, avatar_url, scopes, connected_at FROM github_accounts WHERE user_id=$1', [req.user.id]);
-  res.json({ configured: !!(config.github.clientId && config.github.clientSecret), connected: !!a, account: a });
+  const callbackUrl = githubCallbackUrl(req);
+  const warning = isLocal(callbackUrl) && !isLocal(requestBase(req)) ? 'Callback URL masih localhost.' : null;
+  res.json({ configured: !!(config.github.clientId && config.github.clientSecret), connected: !!a, account: a, callbackUrl, warning });
 }));
 r.get('/connect', ah(async (req, res) => {
   const state = randomToken(24);
   res.cookie(STATE_COOKIE, state, { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 10 * 60 * 1000, path: '/api/github' });
-  res.redirect(gh.authorizeUrl(state));
+  res.redirect(gh.authorizeUrl(state, githubCallbackUrl(req)));
 }));
-r.get('/callback', ah(async (req, res) => {
-  const { code, state } = req.query;
+r.get('/callback', async (req, res) => {
+  // Always land back in the app with a readable message instead of a raw JSON error page.
+  const back = (q) => res.redirect('/app#/github?' + new URLSearchParams(q));
+  const { code, state, error, error_description: desc } = req.query;
   const expected = req.cookies[STATE_COOKIE];
   res.clearCookie(STATE_COOKIE, { path: '/api/github' });
-  if (!code || !state || !expected || !safeEqual(state, expected)) throw new HttpError(400, 'OAuth state tidak valid');
-  const { token, scopes } = await gh.exchangeCode(String(code));
-  const a = await gh.saveAccount(req.user.id, token, scopes);
-  await audit(req, 'github.connect', { targetType: 'github_account', targetId: a.id, details: { login: a.login, scopes } });
-  res.redirect('/app#/github?connected=1');
-}));
+  if (error) return back({ error: error === 'access_denied' ? 'Akses GitHub dibatalkan.' : `GitHub: ${desc || error}`.slice(0, 300) });
+  if (!code || !state || !expected || !safeEqual(String(state), expected)) return back({ error: 'Sesi OAuth kedaluwarsa atau tidak valid. Coba Connect GitHub lagi.' });
+  try {
+    const { token, scopes } = await gh.exchangeCode(String(code), githubCallbackUrl(req));
+    const a = await gh.saveAccount(req.user.id, token, scopes);
+    await audit(req, 'github.connect', { targetType: 'github_account', targetId: a.id, details: { login: a.login, scopes } });
+    back({ connected: '1' });
+  } catch (e) {
+    console.error('[github] callback gagal:', e.message);
+    back({ error: e.message.slice(0, 300) });
+  }
+});
 r.post('/disconnect', ah(async (req, res) => {
   const a = await db.one('SELECT id FROM github_accounts WHERE user_id=$1', [req.user.id]);
   if (a) {

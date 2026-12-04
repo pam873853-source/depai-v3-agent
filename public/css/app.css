@@ -157,3 +157,5 @@ html,body{height:100%}body{overflow:hidden}
 .sb-recent{display:none}.sb-recent .sb-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sb-empty{padding:6px 12px}
 @media (max-width:900px){.sb-recent{display:block}}
 .chat-top.empty{display:none!important}
+.cb-url{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--s1)}
+.cb-url .row{gap:8px;flex-wrap:wrap}.cb-url code{font-size:12.5px;overflow-wrap:anywhere;flex:1;min-width:0}

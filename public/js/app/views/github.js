@@ -4,19 +4,27 @@ import { h, icon, icons, toast, fail, modal, confirmBox, prompt, fmtDate, ago, e
 export async function render(root, { params, query }) {
   const st = await get('/api/github/status');
   if (query?.get?.('connected') === '1') toast('GitHub berhasil terhubung', 'ok');
+  const oauthErr = query?.get?.('error');
+  // Exact URL that must be set as "Authorization callback URL" in the GitHub OAuth App.
+  const cbBox = () => h('div', { class: 'cb-url' },
+    h('div', { class: 'tiny muted' }, 'Authorization callback URL (isi persis seperti ini di GitHub → Settings → Developer settings → OAuth Apps):'),
+    h('div', { class: 'row' }, h('code', { class: 'mono' }, st.callbackUrl),
+      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => navigator.clipboard.writeText(st.callbackUrl).then(() => toast('URL disalin', 'ok'), () => toast('Gagal menyalin', 'err')) }, icon('copy'), 'Salin')),
+    st.warning ? h('div', { class: 'tiny', style: { color: 'var(--warn)' } }, st.warning + ' Kosongkan GITHUB_CALLBACK_URL atau isi APP_URL dengan domain situsmu, lalu deploy ulang.') : null);
   const page = h('div', { class: 'page' });
   root.append(page);
   const head = h('div', { class: 'page-h' }, h('div', {}, h('h2', {}, 'GitHub'), h('p', { class: 'muted' }, 'OAuth resmi GitHub. Token disimpan terenkripsi (AES-256-GCM) di server dan tidak pernah dikirim ke browser.')));
   page.append(head);
+  if (oauthErr) page.append(h('div', { class: 'ag-error', role: 'alert', style: { marginBottom: '12px' } }, icon('x-octagon'), h('div', {}, h('b', {}, 'Gagal menghubungkan GitHub'), h('div', {}, oauthErr))));
   if (!st.configured) {
     page.append(h('div', { class: 'card pad' }, h('div', { class: 'row' }, icon('alert-triangle'), h('b', {}, 'GitHub OAuth belum dikonfigurasi di server')),
-      h('p', { class: 'muted small' }, 'Admin perlu membuat GitHub OAuth App lalu mengisi GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET dan GITHUB_CALLBACK_URL (…/api/github/callback) di environment server.'),
+      h('p', { class: 'muted small' }, 'Admin perlu membuat GitHub OAuth App lalu mengisi GITHUB_CLIENT_ID dan GITHUB_CLIENT_SECRET di environment server.'), cbBox(),
       h('a', { class: 'btn btn-sm', href: 'https://github.com/settings/developers', target: '_blank', rel: 'noopener' }, 'Buat OAuth App')));
     icons(page); return;
   }
   if (!st.connected) {
     page.append(h('div', { class: 'card pad', style: { textAlign: 'center', padding: '48px' } }, icon('github'), h('h3', {}, 'Hubungkan akun GitHub'), h('p', { class: 'muted small' }, 'Scope: repo, read:user. Kamu bisa memutus koneksi kapan saja.'),
-      h('a', { class: 'btn btn-primary', href: '/api/github/connect' }, icon('github'), 'Connect GitHub')));
+      h('a', { class: 'btn btn-primary', href: '/api/github/connect' }, icon('github'), 'Connect GitHub'), h('div', { style: { textAlign: 'left', marginTop: '24px' } }, cbBox())));
     icons(page); return;
   }
   head.append(h('div', { class: 'row' }, st.account.avatar_url ? h('img', { src: st.account.avatar_url, alt: '', style: { width: '28px', height: '28px', borderRadius: '50%' } }) : null, h('b', {}, '@' + st.account.login),

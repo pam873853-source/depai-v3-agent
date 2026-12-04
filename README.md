@@ -79,7 +79,7 @@ Daftar akun di `/register`. Pengguna pertama otomatis `admin`. Tanpa `RESEND_API
 |---|---|
 | Groq | API key dari console.groq.com — simpan di menu API Management (dienkripsi, tidak pernah dikirim ke browser) atau `GROQ_API_KEY` |
 | Neon | `DATABASE_URL` Neon (`sslmode=require`), lalu `npm run db:migrate` |
-| GitHub | Buat OAuth App, callback `https://<domain>/api/github/callback`, isi `GITHUB_CLIENT_ID/SECRET/CALLBACK_URL` |
+| GitHub | Buat OAuth App di github.com/settings/developers. **Authorization callback URL** = `https://<domain-kamu>/api/github/callback` (URL persisnya tampil di halaman GitHub aplikasi, ada tombol Salin). Isi `GITHUB_CLIENT_ID` dan `GITHUB_CLIENT_SECRET`; `GITHUB_CALLBACK_URL` boleh dikosongkan (otomatis dari `APP_URL`/domain yang dipakai). Jangan biarkan berisi `localhost` di production |
 | OpenCode | Jalankan `opencode serve --port 4096` di mesin yang sama dengan executor, set `OPENCODE_URL`, `OPENCODE_WORKSPACES` (path workspace yang dilihat OpenCode) dan `OPENCODE_PASSWORD` bila server memakai basic auth. Jika tidak tersedia, agent otomatis memakai Groq. |
 | Email (Resend) | `RESEND_API_KEY` dari resend.com/api-keys dan `MAIL_FROM` dengan domain yang sudah diverifikasi di Resend (`onboarding@resend.dev` hanya untuk uji coba ke email akun Resend sendiri) |
 

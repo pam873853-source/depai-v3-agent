@@ -8,20 +8,20 @@ const { HttpError } = require('../lib/http');
 const API = 'https://api.github.com';
 const SCOPES = 'repo read:user'; // `repo` is the minimum OAuth scope that allows push/PR on private repos
 
-function authorizeUrl(state) {
+function authorizeUrl(state, redirectUri) {
   if (!config.github.clientId) throw new HttpError(503, 'GitHub OAuth belum dikonfigurasi (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET)');
   const u = new URL('https://github.com/login/oauth/authorize');
   u.searchParams.set('client_id', config.github.clientId);
-  u.searchParams.set('redirect_uri', config.github.callbackUrl);
+  u.searchParams.set('redirect_uri', redirectUri);
   u.searchParams.set('scope', SCOPES);
   u.searchParams.set('state', state);
   u.searchParams.set('allow_signup', 'false');
   return u.toString();
 }
-async function exchangeCode(code) {
+async function exchangeCode(code, redirectUri) {
   const r = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({ client_id: config.github.clientId, client_secret: config.github.clientSecret, code, redirect_uri: config.github.callbackUrl }),
+    body: JSON.stringify({ client_id: config.github.clientId, client_secret: config.github.clientSecret, code, redirect_uri: redirectUri }),
   });
   const j = await r.json();
   if (!j.access_token) throw new HttpError(400, 'GitHub OAuth gagal: ' + (j.error_description || j.error || 'unknown'));
