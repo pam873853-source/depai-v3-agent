@@ -85,7 +85,17 @@ Daftar akun di `/register`. Pengguna pertama otomatis `admin`. Tanpa `RESEND_API
 
 ## Deploy
 
-Vercel tidak bisa menjalankan terminal persisten, jadi Execution Service dideploy terpisah.
+Mode Agent/Computer/Multi-Agent butuh **Execution Service** (sandbox untuk menulis file & menjalankan perintah). Ada dua cara:
+
+**A. All-in-one (paling mudah)** — Railway/Render/Fly.io/VPS, satu service:
+```bash
+docker build -t depai .
+docker run -d -p 3000:3000 --cap-add SYS_ADMIN -v depai-ws:/data/workspaces \
+  -e DATABASE_URL=... -e DATABASE_SSL=true -e ENCRYPTION_KEY=<64 hex> -e EXECUTOR_TOKEN=<token-panjang> -e APP_URL=https://domainmu depai
+```
+Jangan isi `EXECUTOR_URL`; executor otomatis berjalan di dalam proses yang sama (127.0.0.1:4100) dan schema.sql diterapkan saat start.
+
+**B. Vercel + executor terpisah** — Vercel tidak bisa menjalankan terminal persisten, jadi Execution Service dideploy terpisah. Tanpa `EXECUTOR_URL` yang aktif, kolom chat menampilkan peringatan "Execution Service offline" dan permintaan Agent/Computer gagal dengan pesan yang menjelaskan penyebabnya (bukan lagi "Terjadi kesalahan server").
 
 1. Execution Service (Fly.io/Railway/Render/VPS):
    ```bash

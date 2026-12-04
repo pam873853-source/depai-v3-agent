@@ -7,7 +7,7 @@ function setBaseUrl(u) { baseUrl = u; }
 function getBaseUrl() { return baseUrl; }
 
 async function call(method, path, { json, body, query, headers = {}, raw = false, signal } = {}) {
-  if (!baseUrl) throw new HttpError(503, 'Execution service belum dikonfigurasi (EXECUTOR_URL)');
+  if (!baseUrl) throw new HttpError(503, 'Execution service belum dikonfigurasi. Mode Agent/Computer butuh Execution Service: set EXECUTOR_URL + EXECUTOR_TOKEN (di Vercel, executor harus dideploy terpisah — lihat README).');
   const url = new URL(baseUrl.replace(/\/$/, '') + path);
   if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
   let res;
@@ -20,16 +20,17 @@ async function call(method, path, { json, body, query, headers = {}, raw = false
     });
   } catch (e) {
     if (e.name === 'AbortError') throw e;
-    throw new HttpError(503, `Execution service tidak dapat dihubungi: ${e.message}`);
+    throw new HttpError(503, `Execution service tidak dapat dihubungi (${e.cause?.code || e.cause?.errors?.[0]?.code || e.message}). Pastikan executor berjalan dan EXECUTOR_URL benar.`);
   }
   if (raw) { if (!res.ok) throw new HttpError(res.status, (await res.json().catch(() => ({}))).error || res.statusText); return res; }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new HttpError(503, 'Execution service menolak token (EXECUTOR_TOKEN di backend dan executor harus sama).');
   if (!res.ok) throw new HttpError(res.status, data.error || `executor ${res.status}`);
   return data;
 }
 const ws = (id) => `/ws/${encodeURIComponent(id)}`;
 const executor = {
-  health: () => fetch(baseUrl.replace(/\/$/, '') + '/health').then((r) => r.json()),
+  health: () => (baseUrl ? fetch(baseUrl.replace(/\/$/, '') + '/health').then((r) => r.json()) : Promise.reject(new Error('EXECUTOR_URL belum diatur'))),
   info: () => call('GET', '/info'),
   init: (id) => call('POST', ws(id) + '/init', { json: {} }),
   destroy: (id) => call('DELETE', ws(id)),

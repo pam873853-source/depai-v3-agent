@@ -127,7 +127,10 @@ export function agentMessage({ modeLabel, onOpenFile, onOpenFiles, onFsChanged, 
         flow.append(box); icons(box); sc(); break;
       }
       case 'done': bar.style.width = '100%'; status.textContent = d.status === 'completed' ? 'Selesai' : d.status; flow.append(completedCard(d, { onOpenFiles })); sc(); break;
-      case 'error': step('x-octagon', d.cancelled ? 'Dihentikan' : `Error: ${d.message}`, d.message ? h('pre', {}, d.message) : null).setBadge(false, d.cancelled ? 'stop' : 'error'); status.textContent = d.cancelled ? 'Dihentikan' : 'Gagal'; break;
+      case 'error':
+        if (d.cancelled) step('x-octagon', 'Dihentikan', null).setBadge(false, 'stop');
+        else { flow.append(h('div', { class: 'ag-error', role: 'alert' }, icon('x-octagon'), h('div', {}, h('b', {}, 'Gagal menjalankan tugas'), h('div', {}, d.message || 'Terjadi kesalahan')))); icons(flow.lastChild); sc(); }
+        status.textContent = d.cancelled ? 'Dihentikan' : 'Gagal'; break;
       default: break;
     }
   }

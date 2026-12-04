@@ -9,7 +9,11 @@ async function createProject(userId, { name, description, source = 'blank', temp
   const workspaceId = 'p_' + crypto.randomBytes(10).toString('hex');
   const p = await db.one(`INSERT INTO projects (user_id, name, description, source, template, workspace_id)
     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [userId, name, description || null, source, template || null, workspaceId]);
-  await executor.init(workspaceId);
+  try { await executor.init(workspaceId); } catch (e) {
+    // Don't leave an empty project behind when the execution service is down.
+    await db.query('DELETE FROM projects WHERE id=$1', [p.id]).catch(() => {});
+    throw e;
+  }
   if (template) {
     const t = templates.get(template);
     if (!t) throw new HttpError(400, 'Template tidak dikenal');

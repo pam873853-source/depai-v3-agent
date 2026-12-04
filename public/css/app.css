@@ -150,3 +150,7 @@ html,body{height:100%}body{overflow:hidden}
   .proj-sel{max-width:140px!important}.comp-row select{max-width:150px}
 }
 @media (min-width:901px){.chat-top.empty{display:none}}
+.exec-note{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.5;padding:8px 10px;margin-bottom:6px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--line2);color:var(--text)}
+.exec-note svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--warn)}.exec-note[hidden]{display:none}
+.ag-error{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--err-bg);border:1px solid var(--err-line);font-size:13.5px;line-height:1.55;overflow-wrap:anywhere}
+.ag-error svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--err)}.ag-error b{display:block;margin-bottom:2px}

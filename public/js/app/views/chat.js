@@ -47,7 +47,25 @@ export async function render(root, { params, query }) {
   const modeMenu = h('div', { class: 'mode-menu card', role: 'menu', hidden: true });
   const sendBtn = h('button', { class: 'btn btn-primary btn-sm btn-icon', title: 'Kirim', onclick: () => send() }, icon('arrow-up'));
   const stopBtn = h('button', { class: 'btn btn-sm', hidden: true, onclick: () => stop() }, icon('square'), ' Stop');
-  const compIn = h('div', { class: 'composer-in' }, chips, ta, h('div', { class: 'comp-row' },
+  // Agent-type modes need the sandbox execution service; warn up front instead of failing after "send".
+  const execNote = h('div', { class: 'exec-note', hidden: true });
+  let execStatus = null;
+  async function checkExecutor() {
+    if (execStatus === null) {
+      execStatus = get('/api/me/status').then((s) => s.executor || { ok: false }).catch(() => null);
+    }
+    const ex = await execStatus;
+    const show = !!(MODES[mode].agent && ex && ex.ok === false);
+    execNote.hidden = !show;
+    if (show) {
+      execNote.innerHTML = '';
+      execNote.append(icon('alert-triangle'), h('span', {}, h('b', {}, 'Execution Service offline. '),
+        'Mode Agent/Computer butuh sandbox untuk membuat file & menjalankan perintah. ',
+        h('span', { class: 'muted' }, `(${ex.error || 'tidak dapat dihubungi'}) — set EXECUTOR_URL & EXECUTOR_TOKEN di server.`)));
+      icons(execNote);
+    }
+  }
+  const compIn = h('div', { class: 'composer-in' }, execNote, chips, ta, h('div', { class: 'comp-row' },
     h('button', { class: 'btn btn-ghost btn-sm btn-icon', title: 'Lampirkan file (ZIP, TXT, JS, TS, JSX, TSX, HTML, CSS, JSON, PY, PHP, SQL, MD)', onclick: () => fileIn.click() }, icon('paperclip')),
     h('div', { class: 'mode-wrap' }, modeBtn, modeMenu), projSel, modelSel, h('span', { class: 'grow' }), stopBtn, sendBtn), fileIn);
   const composer = h('div', { class: 'composer' }, compIn);
@@ -77,6 +95,7 @@ export async function render(root, { params, query }) {
     filesBtn.hidden = !M.agent && !projectId; topBar.classList.toggle('empty', filesBtn.hidden);
     icons(modeBtn); icons(modeMenu);
     if (!convId && msgsIn.querySelector('.welcome')) showWelcome();
+    checkExecutor();
   }
   function setMode(k) {
     mode = k; paintMode();
